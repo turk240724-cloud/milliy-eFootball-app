@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>eFootball Turnir Menejeri</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#f3f5fb;--c:#fff;--t:#14182b;--m:#667094;--a:#2f6bff;--g:#17a34a;--y:#d9a400;--r:#e5484d;--b:#dde2ee;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1020;--c:#171b30;--t:#eef1ff;--m:#97a0c4;--b:#2a3050;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1020;--c:#171b30;--t:#eef1ff;--m:#97a0c4;--b:#2a3050;color-scheme:dark}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--t);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:10px;max-width:760px;margin:auto}
+h1{font-size:19px;margin:6px 0}h3{margin:12px 0 6px;font-size:16px}
+.card{background:var(--c);border:1px solid var(--b);border-radius:12px;padding:12px;margin:8px 0}
+.m{color:var(--m);font-size:13px}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+button,input,select,textarea{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--b);border-radius:9px;padding:8px 10px}
+input,select,textarea{width:100%}.row>input,.row>select{flex:1;min-width:110px;width:auto}
+button{cursor:pointer;width:auto}button.p{background:var(--a);color:#fff;border-color:var(--a)}
+#nav,.sub{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}#nav button,.sub button{white-space:nowrap}
+.on{background:var(--a)!important;color:#fff!important;border-color:var(--a)!important}
+.chip{padding:5px 10px;margin:2px}
+.mt{display:grid;grid-template-columns:1fr 54px 10px 54px 1fr;gap:5px;align-items:center;padding:7px 0;border-bottom:1px solid var(--b)}
+.mt b{font-weight:600;font-size:13px;overflow-wrap:anywhere}.mt b:last-child{text-align:right}.mt input{text-align:center;padding:6px 2px}.mt i{text-align:center}
+.mt.late{background:rgba(229,72,77,.1)}.pen{grid-column:1/-1;font-size:13px;display:flex;gap:6px;align-items:center}.pen input{width:56px}
+.sm{width:64px!important;flex:none!important}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td,.tbl th{padding:5px 4px;border-bottom:1px solid var(--b);text-align:center}.tbl td:nth-child(2),.tbl th:nth-child(2){text-align:left}
+.q1{box-shadow:inset 3px 0 var(--g)}.q2{box-shadow:inset 3px 0 var(--y)}.q3{box-shadow:inset 3px 0 var(--r)}
+.bar{display:flex;height:26px;border-radius:8px;overflow:hidden;font-size:12px;color:#fff;font-weight:600}.bar div{display:flex;align-items:center;justify-content:center}
+.f{display:inline-block;width:20px;height:20px;border-radius:5px;color:#fff;font-size:11px;text-align:center;line-height:20px;margin-right:2px}
+img{width:100%;border-radius:12px}.ro .adm{display:none!important}.ro .mt input,.ro .pen input{pointer-events:none;border-color:transparent;background:transparent}#toast{position:fixed;left:10px;right:10px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:#14182b;color:#fff;padding:10px 14px;border-radius:10px;display:none;z-index:9}
+</style></head><body>
+<h1>⚽ eFootball Mobile · Turnir menejeri</h1>
+<div id="tg-user" class="m" style="margin:2px 0 4px"></div>
+<div id="sy" class="m" style="margin:2px 0 6px"></div><div id="nav"></div><div id="app"></div><div id="toast"></div>
+<script>
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+let TG_USER = null;
+if (tg) {
+  tg.ready();
+  tg.expand();
+  TG_USER = (tg.initDataUnsafe && tg.initDataUnsafe.user) || null;
+  if (tg.colorScheme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+  if (tg.colorScheme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+  if (tg.themeParams) {
+    if (tg.themeParams.button_color) document.documentElement.style.setProperty('--a', tg.themeParams.button_color);
+  }
+}
+
+const $=s=>document.querySelector(s);
+let S={players:[],tours:[]},V={tab:'t',tid:null,sub:null,r:null,hr:null,si:0};
+try{const x=JSON.parse(localStorage.getItem('efm')||'null');if(x&&x.tours)S=x}catch(e){}
+const save=()=>{if(RO)return;touch();try{localStorage.setItem('efm',JSON.stringify(S))}catch(e){}sync()};
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast=s=>{const e=$('#toast');e.textContent=s;e.style.display='block';setTimeout(()=>e.style.display='none',2600)};
+const sh=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const T=()=>S.tours.find(t=>t.id===V.tid);
+const pl=id=>S.players.find(p=>p.id===id)||{nm:'?',tg:'?'};
+const cl=(t,id)=>(t.teams.find(x=>x.p===id)||{}).club||'';
+const lb=(t,id)=>cl(t,id)||pl(id).nm;
+const p2=n=>String(n).padStart(2,'0');
+const fd=d=>p2(d.getDate())+'.'+p2(d.getMonth()+1)+' '+p2(d.getHours())+':'+p2(d.getMinutes());
+const td=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const dl=(t,r)=>{const d=new Date(t.start+'T'+(t.dt||'23:59')+':00');let s=0;for(let i=1;i<=r;i++)s+=t.rl[i]??t.lim;d.setDate(d.getDate()+s-1);return d};
+
+const P={
+ ychl:{n:'YCHL · Chempionlar ligasi',f:'swiss',k:36,R:8,d:'36 jamoa, har biri 8 ta oʻyin. 1–8 oʻrin toʻgʻridan 1/8 ga, 9–24 pley-offga, 25–36 chiqib ketadi. Keyin olimpiya tizimi.'},
+ yel:{n:'Yevropa ligasi',f:'swiss',k:36,R:8,d:'YCHL formati: 36 jamoa, 8 tur, pley-off va nokaut bosqichi.'},
+ liga:{n:'Milliy liga (javob oʻyinlarisiz)',f:'rr',k:20,dbl:0,d:'Har kim har kim bilan bir martadan, javob oʻyinlarisiz (20 jamoada 19 tur). Eng koʻp ochko toʻplagan chempion.'},
+ liga2:{n:'Milliy liga (javob oʻyinlari bilan)',f:'rr',k:20,dbl:1,d:'Har kim har kim bilan uyda va mehmonda (20 jamoada 38 tur). Eng koʻp ochko toʻplagan chempion.'},
+ jch:{n:'Jahon chempionati',f:'grp',k:32,gs:4,d:'4 tadan guruhlar, har guruhdan 2 ta chiqadi, keyin nokaut.'},
+ kub:{n:'Kubok (olimpiya tizimi)',f:'ko',k:16,d:'Bitta oʻyin: yutqazgan chiqib ketadi. Durang boʻlsa penalti.'},
+ m8:{n:'⚡ Mini-kubok (8 kishi)',f:'ko',k:8,d:'Tezkor nokaut: chorak final, yarim final, final. Bir necha kunda tugaydi.'},
+ ml:{n:'⚡ Mini-liga (4–6 kishi)',f:'rr',k:6,dbl:0,d:'Har kim har kim bilan bir martadan oʻynaydi. Kichik guruh uchun.'},
+ mg:{n:'⚡ Mini: guruh + final (8 kishi)',f:'grp',k:8,gs:4,d:'2 ta guruh (4 tadan), har guruhdan 2 ta chiqadi, keyin yarim final va final.'}
+};
+const M=(r,st,g,a,b,k)=>({id:uid(),r,st,g,a,b,k,sa:null,sb:null,pa:null,pb:null});
+function rr(ids,R,dbl){let a=ids.slice();if(a.length%2)a.push(null);const n=a.length,rs=[];
+ for(let r=0;r<n-1;r++){const m=[];for(let i=0;i<n/2;i++){const x=a[i],y=a[n-1-i];if(x&&y)m.push(r%2?[y,x]:[x,y])}rs.push(m);a.splice(1,0,a.pop())}
+ let o=R?rs.slice(0,R):rs;if(dbl&&!R)o=o.concat(rs.map(m=>m.map(([x,y])=>[y,x])));return o}
+const SN=n=>{let p=1;while(p<n)p*=2;return p==2?'Final':p==4?'Yarim final':p==8?'Chorak final':'1/'+p/2+' final'};
+function add(t,rs,st,g){rs.forEach(r=>{t.rc++;r.forEach(([a,b])=>t.ms.push(M(t.rc,st,g,a,b,0)))})}
+function pair(t,play,carry,st){t.rc++;const L=play.length;for(let i=0;i<L/2;i++)t.ms.push(M(t.rc,st,0,play[i],play[L-1-i],1));t.carry=carry;t.ph='K';dpw(t)}
+function ko(t,W){const n=W.length;if(n<2){t.champ=W[0];t.ph='E';return}
+ let p=1;while(p*2<=n)p*=2;let play=W,carry=[];if(n>p){const m=n-p;play=W.slice(n-2*m);carry=W.slice(0,n-2*m)}
+ pair(t,play,carry,SN(n))}
+const win=m=>m.sa>m.sb?m.a:m.sb>m.sa?m.b:(m.pa>m.pb?m.a:m.pb>m.pa?m.b:null);
+function tb(t,g,mx=999,ex){const R={};const rw=i=>R[i]=R[i]||{id:i,o:0,w:0,d:0,l:0,gf:0,ga:0,pts:0,gd:0};
+ t.ms.filter(m=>!m.k&&m.g===g).forEach(m=>{const ia=al(t,m.a),ib=al(t,m.b);rw(ia);rw(ib);if(m.sa==null||m.r>mx||m.id==ex)return;const A=R[ia],B=R[ib];A.o++;B.o++;A.gf+=m.sa;A.ga+=m.sb;B.gf+=m.sb;B.ga+=m.sa;
+  if(m.sa>m.sb){A.w++;B.l++;A.pts+=3}else if(m.sa<m.sb){B.w++;A.l++;B.pts+=3}else{A.d++;B.d++;A.pts++;A.pts++}});
+ return Object.values(R).filter(x=>{const q=t.teams.find(y=>y.p==x.id);return!(q&&q.dp&&q.dp.m=='wipe')}).map(x=>(x.gd=x.gf-x.ga,x)).sort((a,b)=>b.pts-a.pts||b.gd-a.gd||b.gf-a.gf)}
+
+function go(){const t=T(),ids=sh(t.teams.map(x=>x.p));if(ids.length<4)return toast('Kamida 4 ishtirokchi kerak');
+ t.on=1;t.order=ids.slice();
+ if(t.f=='swiss'){add(t,rr(ids,t.R),'Liga bosqichi',0);t.ph='L'}
+ else if(t.f=='rr'){add(t,rr(ids,0,t.dbl),'Liga',0);t.ph='L'}
+ else if(t.f=='grp'){const ng=Math.ceil(ids.length/t.gs),gr=Array.from({length:ng},()=>[]);ids.forEach((x,i)=>gr[i%ng].push(x));t.gr=gr;
+  const rs=gr.map(g=>rr(g)),mx=Math.max(...rs.map(r=>r.length));
+  for(let i=0;i<mx;i++){t.rc++;rs.forEach((r,gi)=>(r[i]||[]).forEach(([a,b])=>t.ms.push(M(t.rc,'Guruh '+String.fromCharCode(65+gi),gi,a,b,0))))}t.ph='L'}
+ else ko(t,ids);
+ V.sub='o';V.r=null;save();render()}
+function nx(){const t=T(),last=t.ms.filter(m=>m.r==t.rc);
+ if(t.ph=='L'){
+  if(t.f=='rr'){t.champ=(tb(t,0).filter(x=>!dpd(t,x.id))[0]||tb(t,0)[0]).id;t.ph='E'}
+  else if(t.f=='swiss'){const rk=tb(t,0).filter(x=>!dpd(t,x.id)).map(x=>x.id);t.order=rk;
+   if(rk.length>=24)pair(t,rk.slice(8,24),rk.slice(0,8),'Pley-off');else ko(t,rk.slice(0,Math.pow(2,Math.floor(Math.log2(rk.length)))))}
+  else{const ad=[];t.gr.forEach((g,gi)=>tb(t,gi).filter(x=>!dpd(t,x.id)).slice(0,2).forEach((x,i)=>ad.push({...x,pos:i})));if(t.th){const th3=[];t.gr.forEach((g,gi)=>{const r3=tb(t,gi).filter(x=>!dpd(t,x.id))[2];if(r3)th3.push({...r3,pos:2})});th3.sort((a,b)=>b.pts-a.pts||b.gd-a.gd||b.gf-a.gf).slice(0,t.th).forEach(x=>ad.push(x))}
+   ad.sort((a,b)=>a.pos-b.pos||b.pts-a.pts||b.gd-a.gd||b.gf-a.gf);t.order=ad.map(x=>x.id);ko(t,t.order)}
+ }else if(t.ph=='K'){const w=last.map(m=>{const x=win(m);return x&&al(t,x)});if(w.includes(null))return toast('Durang: penalti hisobini kiriting');
+  ko(t,w.concat(t.carry).sort((a,b)=>t.order.indexOf(a)-t.order.indexOf(b)))}
+ V.r=null;save();render()}
+function sc(id,k,v){if(RO)return;const t=T(),m=t.ms.find(x=>x.id==id);m[k]=v===''?null:Math.max(0,parseInt(v)||0);
+ if(k=='sa'||k=='sb'){delete m.aw;delete m.vd;if(v==='')m.sa=m.sb=null;else{if(m.sa==null)m.sa=0;if(m.sb==null)m.sb=0}}
+ if(m.sa!=null&&m.sb!=null){if(!m.pp)m.pp=pr3(m.a,m.b,m.id);m.nw=nw(t,m);m.at=m.at||Date.now()}else{delete m.nw;delete m.at}
+ save();render()}
+function rd(r,v){T().rl[r]=Math.max(1,parseInt(v)||1);save();render()}
+function nw0(t,m){const N=id=>pl(id).nm,a=N(m.a),b=N(m.b),d=m.sa-m.sb,g=m.sa+m.sb;
+ const pw=id=>{const o=pst(id,m.id);return{s:(o.W+o.D*.5+1)/(o.N+2),N:o.N,W:o.W,f:o.f}};
+ const A=pw(m.a),B=pw(m.b),w=win(m),o=[],lo=w==m.a?m.b:m.a;
+ const z=id=>{const rk=tb(t,m.g,m.r),i=rk.findIndex(x=>x.id==id),x=rk[i],rem=t.ms.filter(q=>!q.k&&q.g===m.g&&q.r>m.r&&(q.a==id||q.b==id)).length;let s;
+  if(t.f=='swiss'&&rk.length>=24)s=i<8?'toʻgʻridan 1/8 final zonasida':i<24?'pley-off zonasida':'chiqib ketish zonasida'+(x.pts+3*rem<rk[23].pts?', pley-off imkoni qolmadi ❌':'');
+  else if(t.f=='grp')s=i<2?'guruhdan chiqish zonasida':'chiqish uchun kurashda';
+  else{const lead=rk[0].pts,gap=lead-x.pts;s=!i?(rk[1]&&rk[1].pts==x.pts?'ochkolar teng, gol farqi yetakchini hal qilmoqda':`ikkinchi oʻrindan ${x.pts-(rk[1]?rk[1].pts:0)} ochko oldinda`):gap==0?'yetakchi bilan ochkolari teng, gol farqi boʻyicha pastroq':`yetakchidan ${gap} ochko ortda`+(x.pts+3*rem>=lead?', yetakchilik uchun imkon bor':', yetakchilikka yetib olish qiyin')}
+  return `📊 ${N(id)}: ${i+1}-oʻrin, ${x.pts} ochko — ${s}.${rem?` Yana ${rem} oʻyin bor.`:' Liga bosqichini yakunladi.'}`};
+ if(!d)o.push(w?`🥅 ${N(w)} penaltilarda ${N(lo)} ustidan gʻalaba qozondi (${m.pa}:${m.pb}).`:`🤝 ${a} va ${b} durang oʻynadi (${m.sa}:${m.sb}).`);
+ else{const W=w==m.a?A:B,Lo=w==m.a?B:A,hs=d>0?m.sa+':'+m.sb:m.sb+':'+m.sa;
+  o.push(`${Math.abs(d)>=3?'🔥':'⚽'} ${N(w)} ${N(lo)} ustidan ${hs} hisobda gʻalaba qozondi${Math.abs(d)>=3?' — ishonchli!':'.'}`);
+  if(W.N&&Lo.N&&Lo.s-W.s>.12)o.push(`😱 Sensatsiya! Oldingi natijalarga koʻra ${N(lo)} favorit edi, ammo ${N(w)} oʻyinni oʻz foydasiga hal qildi.`);
+  else if(W.N&&Lo.N&&W.s-Lo.s>.12)o.push(`Favorit ${N(w)} oʻz soʻzini aytdi.`)}
+ if(m.k)o.push(!w?'⏳ Penalti hisobini kiriting.':m.st=='Final'?`🏆 ${N(w)} — final gʻolibi!`:`✅ ${N(w)} keyingi bosqichga chiqdi, ${N(lo)} turnirni tark etdi.`);
+ else(w?[w]:[m.a,m.b]).forEach(id=>o.push(z(id)));
+ if(w){const W=w==m.a?A:B,Lo=w==m.a?B:A;if(W.f.slice(-2).join('')=='GG')o.push('🔥 3 ketma-ket gʻalaba!');if(Lo.f.slice(-2).join('')=='MM')o.push('📉 3 ketma-ket magʻlubiyat.')}
+ if(g>=6)o.push('⚡ Gollar yomgʻiri!');else if(!g)o.push('🧱 Darvozalar yopiq qoldi.');
+ if(A.N>=3&&B.N>=3)o.push(`📈 Avvalgi gʻalaba foizi: ${a} ${Math.round(A.W/A.N*100)}%, ${b} ${Math.round(B.W/B.N*100)}%.`);
+ return o.slice(0,5).join(' ')}
+function pr3(a,b,ex){const A=pst(a,ex),B=pst(b,ex),H=h2h(a,b,ex),s=o=>(o.W+o.D*.5+1)/(o.N+2),v=o=>o.N?(o.GF-o.GA)/o.N:0,hh=H.n?((H.a+H.d*.5+.5)/(H.n+1)-.5):0,p=1/(1+Math.exp(-(2.5*(s(A)-s(B))+.35*(v(A)-v(B))+1.2*hh))),x=Math.round(.8*p*100),y=Math.round(.8*(1-p)*100);return[x,100-x-y,y]}
+function an(){const t=T(),r=cur(t);t.ms.filter(m=>m.r==r&&m.sa==null).forEach(m=>{m.pp=m.pp||pr3(m.a,m.b)});save();const ms=t.ms.filter(m=>m.r==r&&m.sa==null&&!m.vd).slice(0,8);
+ $('#nt').value=`📣 ${t.nm} · ${r}-tur anonsi\nMuddat: ${fd(dl(t,r))}\n\n`+ms.map(m=>{const[x,d,y]=m.pp;return `${lb(t,m.a)} vs ${lb(t,m.b)}\n   ${x}% · ${d}% · ${y}%`}).join('\n')+'\n\nKim yutadi? Fikringizni yozing 👇\n📣 t.me/efootball_tournamentt'}
+function rm(){const t=T(),r=cur(t),ms=t.ms.filter(m=>m.r==r&&m.sa==null&&!m.vd);
+ $('#nt').value=ms.length?`⏰ ${r}-tur eslatmasi\nMuddat: ${fd(dl(t,r))}\nHali oʻynalmagan oʻyinlar (${ms.length}):\n`+ms.map(m=>`@${pl(m.a).tg} vs @${pl(m.b).tg}`).join('\n')+'\n\nTezroq kelishib oʻynang!':'Bu turda barcha oʻyinlar oʻynalgan ✅'}
+function vN(t){if(!t.on)return '<p class=m>Turnir boshlangach yangiliklar shu yerda paydo boʻladi.</p>';
+ const L=t.ms.filter(m=>m.nw).sort((a,b)=>b.at-a.at);
+ return nep()+`<div class="card adm"><textarea id=nt rows=6 placeholder="Yangilikni tanlang yoki tugmani bosing…"></textarea><div class=row style="margin-top:6px"><button onclick="an()">📣 Tur anonsi</button><button onclick="rm()">⏰ Eslatma</button><button onclick="dg()">🗞 Kunlik dayjest</button><button onclick="nrg()">🔄 Sharhni yangilash</button><button onclick="pa()">🔮 Prognoz hisoboti</button><button onclick="trh()">📖 Tur hikoyasi</button>${trCtl(t)}<button class=p onclick="cpy('#nt')">📋 Nusxalash</button></div></div>`
+ +trb(t)+accCard(t)+(L.map(m=>`<div class=card data-t="${esc(mrh(t,m,m.nw).plain)}" onclick="$('#nt').value=this.dataset.t;V.ns='${m.id}';window.scrollTo(0,0)" style="cursor:pointer"><span class=m>${m.r}-tur · ${esc(m.st)} · bosib tanlang</span><div>${esc(m.nw)}</div><div class=row style="margin-top:6px"><button onclick="event.stopPropagation();cpm('${m.id}')">📋 Nusxalash</button></div></div>`).join('')||'<p class=m>Natija kiritilgach, har bir oʻyinga qisqa sharh avtomatik chiqadi.</p>')}
+function reg0(){const t=T(),tg=$('#tg').value.trim().replace(/^@/,''),nm=$('#nm').value.trim()||tg,club=$('#cl').value.trim();
+ if(!tg)return toast('Telegram username kiriting');
+ let p=S.players.find(x=>x.tg.toLowerCase()==tg.toLowerCase());if(!p){p={id:uid(),tg,nm};S.players.push(p)}else if($('#nm').value.trim())p.nm=nm;
+ if(t.teams.some(x=>x.p==p.id))return toast('Bu ishtirokchi allaqachon bor');
+ t.teams.push({p:p.id,club});save();render();$('#tg').focus()}
+function addp0(t,tg,nm,club){tg=(tg||'').trim().replace(/^@/,'');if(!tg)return 0;let p=S.players.find(x=>x.tg.toLowerCase()==tg.toLowerCase());
+ if(!p){p={id:uid(),tg,nm:(nm||'').trim()||tg};S.players.push(p)}else if(nm&&nm.trim())p.nm=nm.trim();
+ if(t.teams.some(x=>x.p==p.id))return 0;t.teams.push({p:p.id,club:(club||'').trim()});return 1}
+function bulk0(){const t=T();let n=0;$('#bl').value.split('\n').forEach(l=>{const q=l.split(/[,|;\t]+/);n+=addp(t,q[0],q[1],q[2])});save();render();toast(n+' ta ishtirokchi qoʻshildi')}
+function cpf(){const t=T(),f=S.tours.find(x=>x.id==$('#cf').value);if(!f)return;let n=0;f.teams.forEach(x=>{if(!t.teams.some(y=>y.p==x.p)){t.teams.push({p:x.p,club:''});n++}});save();render();toast(n+' ta ishtirokchi olindi, klublarini kiriting')}
+function af(v){const p=fpl(v);if(p)$('#nm').value=p.nm}
+function del(i){T().teams.splice(i,1);save();render()}
+function mkT(){const k=$('#pr0').value,c=P[k];S.tours.unshift({id:uid(),nm:$('#tn').value.trim()||c.n,pr:k,f:c.f,k:c.k,R:c.R,gs:c.gs,dbl:c.dbl,start:td(),lim:1,rl:{},teams:[],ms:[],rc:0,ph:'',order:[],carry:[],champ:null,on:0,at:Date.now()});V.tid=S.tours[0].id;V.sub='e';V.ei=0;save();render()}
+const cur=t=>{for(let r=1;r<=t.rc;r++)if(t.ms.some(m=>m.r==r&&m.sa==null&&!m.vd))return r;return t.rc};
+const lastDone=t=>{let r=0;for(let i=1;i<=t.rc;i++)if(t.ms.filter(m=>m.r==i).every(m=>m.sa!=null||m.vd))r=i;return r||1};
+
+function pst(pid,ex){const o={W:0,D:0,L:0,GF:0,GA:0,f:[],tr:[],ti:0,bt:0,bl:0,bg:0,mv:0,m2:0,m3:0};
+ S.tours.forEach(t=>{if(!t.teams.some(x=>x.p==pid))return;const r={t,w:0,d:0,l:0,gf:0,ga:0};
+  t.ms.forEach(m=>{if(m.sa==null||m.wo||m.id==ex||(m.a!=pid&&m.b!=pid))return;const h=m.a==pid,f=h?m.sa:m.sb,a=h?m.sb:m.sa;r.gf+=f;r.ga+=a;
+   if(f>a){r.w++;o.f.push('G')}else if(f<a){r.l++;o.f.push('M')}else{r.d++;o.f.push('D')}});
+  o.W+=r.w;o.D+=r.d;o.L+=r.l;o.GF+=r.gf;o.GA+=r.ga;if(t.champ==pid)o.ti++;if(t.champ){const A=aw(t);if(A&&A.boot.id==pid)o.bt++;if(A&&A.ball.id==pid)o.bl++;if(A&&A.glove&&A.glove.id==pid)o.bg++;const mv=tmvp(t,'all');if(mv&&mv.id==pid)o.mv++;const pd=podium(t);if(pd){if(pd.s.includes(pid))o.m2++;if(pd.b.includes(pid))o.m3++}}o.tr.push(r)});
+ o.N=o.W+o.D+o.L;return o}
+function h2h(a,b,ex){const o={n:0,a:0,d:0,b:0,ga:0,gb:0};
+ S.tours.forEach(t=>t.ms.forEach(m=>{if(m.sa==null||m.wo||m.id==ex)return;let x,y;if(m.a==a&&m.b==b){x=m.sa;y=m.sb}else if(m.a==b&&m.b==a){x=m.sb;y=m.sa}else return;
+  o.n++;o.ga+=x;o.gb+=y;x>y?o.a++:x<y?o.b++:o.d++}));return o}
+const FC={G:'var(--g)',D:'var(--y)',M:'var(--r)'};
+const form=f=>f.slice(-5).map(x=>`<span class=f style="background:${FC[x]}">${x}</span>`).join('');
+
+function vT(){const t=T();if(!t){
+ return `<div class="card adm"><h3>Yangi turnir</h3><select id=pr0 onchange="$('#pd').textContent=P[this.value].d">${Object.entries(P).map(([k,c])=>`<option value=${k}>${c.n}</option>`).join('')}</select>
+ <p class=m id=pd>${P.ychl.d}</p><div class=row><input id=tn placeholder="Turnir nomi (ixtiyoriy)"><button class=p onclick="mkT()">Yaratish</button></div></div>
+ ${wcc()}<h3>Barcha turnirlar (${S.tours.filter(x=>x.f!='fr').length})</h3>`+(S.tours.filter(x=>x.f!='fr').map(x=>`<div class=card onclick="V.tid='${x.id}';V.sub=null;V.r=null;render()" style="cursor:pointer"><b>${esc(x.nm)}</b><div class=m>${P[x.pr].n} · ${x.champ?'🏆 '+esc(pl(x.champ).nm):x.on?'Davom etmoqda · '+x.rc+'-tur':'Roʻyxat: '+x.teams.length+'/'+x.k}</div></div>`).join('')||'<p class=m>Hali turnir yoʻq.</p>')}
+ const sb=V.sub||(RO?'j':t.on?'o':'m');
+ return `<button onclick="V.tid=null;render()">← Orqaga</button><h3>${esc(t.nm)}</h3>${t.champ?`<div class=card style="border-color:var(--y)">🏆 Chempion: <b>${esc(lb(t,t.champ))}</b></div>`:''}
+ <div class=sub>${[...(RO?[]:[['m','Tarkib']]),['e','📢 Eʼlon'],['o','Oʻyinlar'],['j','Jadval'],['n','📰 Yangilik'],['h','Hisobot']].map(([k,n])=>`<button class="${sb==k?'on':''}" onclick="V.sub='${k}';render()">${n}</button>`).join('')}</div>`+({m:vM,e:vE,o:vO,j:vJ,h:vH,n:vN})[sb](t)}
+function vM(t){return rcp()+dpc(t)+tfp(t)+tpp(t)+trc(t)+qcp(t)+`<div class=card><div class=m>${P[t.pr].d}</div><div class=row style="margin-top:8px"><label class=m>Boshlanish sanasi<input type=date value="${t.start}" onchange="T().start=this.value;save();render()"></label>
+ <label class=m>Bir tur limiti (kun)<input type=number min=1 value="${t.lim}" onchange="T().lim=Math.max(1,+this.value||1);save();render()"></label><label class=m>Tur tugash vaqti<input type=time value="${t.dt||'23:59'}" onchange="T().dt=this.value||'23:59';save();render()"></label>${t.f=='rr'&&!t.on?`<label class=m>Javob oʻyinlari<select onchange="T().dbl=+this.value;save();render()"><option value=0 ${t.dbl?'':'selected'}>Yoʻq (bir martadan)</option><option value=1 ${t.dbl?'selected':''}>Ha (uyda va mehmonda)</option></select></label>`:''}${t.f=='rr'?`<span class=m style="align-self:end">Turlar: ${(t.on?t.rc:(t.teams.length>1?(t.dbl?2:1)*(t.teams.length-(t.teams.length%2?0:1)):0))}</span>`:''}${t.f=='rr'&&t.on&&t.dbl?`<button onclick="rtd()">✂ Javob oʻyinlarini olib tashlash</button>`:''}</div><div style="margin-top:8px"><button onclick="dT()">🗑 Turnirni oʻchirish</button></div></div>
+ ${t.on?'':`<div class=card><h3>Ishtirokchi qoʻshish</h3><div class=row><input id=tg list=pl0 oninput="af(this.value)" placeholder="@telegram_username"><datalist id=pl0>${S.players.map(p=>`<option value="${esc(p.tg)}">${esc(p.nm)}</option>`).join('')}</datalist><input id=nm placeholder="Ism"></div>
+ <div class=row style="margin-top:6px"><input id=cl onkeydown="if(event.key=='Enter')reg()" placeholder="Klub yoki davlat (masalan: Real Madrid)"><button class=p onclick="reg()">Qoʻshish</button></div></div><div class=card><h3>⚡ Tezkor qoʻshish (roʻyxat)</h3><p class=m>Har qatorga bittadan: <b>@username, Ism, Klub</b><br>Ismsiz: <b>@username, 🇧🇷 Brazil</b> · Klubsiz: <b>@username, Ism</b> · Ism boʻsh, klub bor: <b>@username,,Klub</b></p><textarea id=bl rows=6 placeholder="@ali123, Ali, Real Madrid&#10;@vali_uz, Vali, Barcelona"></textarea><div class=row style="margin-top:6px"><button class=p onclick="bulk()">Roʻyxatni qoʻshish</button>${S.tours.some(x=>x.id!=t.id&&x.teams.length)?`<select id=cf><option value="">Boshqa turnirdan olish…</option>${S.tours.filter(x=>x.id!=t.id&&x.teams.length).map(x=>`<option value=${x.id}>${esc(x.nm)} (${x.teams.length})</option>`).join('')}</select><button onclick="cpf()">Olish</button>`:''}</div></div>`}
+ <h3>Ishtirokchilar (${t.teams.length}/${t.k})</h3><button onclick="V.sq=V.sq==V.tid?null:V.tid;render()">🧩 Tarkib banneri</button><button onclick="V.sq=V.sq==V.tid+'f'?null:V.tid+'f';render()">⚽ Taktik tarkib</button><button onclick="V.sq=V.sq==V.tid+'m'?null:V.tid+'m';render()">⭐ MVP kartasi</button>${sqp(t)}${sqf(t)}${sqv(t)}`+t.teams.map((x,i)=>`<div class="card row" style="justify-content:space-between;padding:8px 12px${x.dp?';opacity:.6':''}"><span>${i+1}. <b>${esc(x.club||pl(x.p).nm)}</b> <span class=m>@${esc(pl(x.p).tg)} ${t.on&&!x.club?' · klub tanlanmagan':''}${x.out?' · ⬅ ketdi → '+esc(dn(t,x.out)):''}${x.dp?' · 🚪 chiqib ketgan'+(x.dp.m=='wipe'?' (natijalari bekor)':''):''}${x.in?' · '+esc(dn(t,x.in))+' oʻrniga':''}</span></span>${t.on&&!x.out&&!x.dp?`<button onclick="tfo('${x.p}')">🔄 Transfer</button>`:''}${dpb(t,x)}${x.out?'':`<input style="flex:1;min-width:100px;max-width:190px" placeholder="klub/davlat" value="${esc(x.club)}" onchange="T().teams[${i}].club=this.value.trim();save();render()">`}${t.on?'':`<button onclick="del(${i})">✕</button>`}</div>`).join('')
+ +(t.on?'':`<button class=p style="width:100%;margin-top:6px" onclick="go()">▶ Turnirni boshlash (qura tashlash)</button>`)}
+function vO(t){if(!t.on)return '<p class=m>Avval ishtirokchilarni qoʻshib, turnirni boshlang.</p>';
+ const r=V.r||cur(t),ms=t.ms.filter(m=>m.r==r),d=dl(t,r);
+ let h=nep()+sxp()+`<div class="row card"><select onchange="V.r=+this.value;render()">${Array.from({length:t.rc},(_,i)=>`<option value=${i+1} ${i+1==r?'selected':''}>${i+1}-tur</option>`).join('')}</select>
+ <label class="m adm">limit, kun <input class=sm type=number min=1 value="${t.rl[r]??t.lim}" onchange="rd(${r},this.value)"></label><div class=m style="width:100%">${esc(ms[0].st)} · muddat: <b>${fd(d)}</b></div>${RO?'':`<button onclick="rclose(${r})">🔒 Turni yopish</button>`}</div><div class=card>`;
+ h+=ms.map(m=>{const late=m.sa==null&&!m.vd&&new Date()>d;
+  return `<div class="mt${late?' late':''}"><b>${esc(lb(t,m.a))}</b><input type=number min=0 value="${m.sa??''}" onchange="sc('${m.id}','sa',this.value)"><i>:</i><input type=number min=0 value="${m.sb??''}" onchange="sc('${m.id}','sb',this.value)"><b>${esc(lb(t,m.b))}</b>
+  ${m.k&&m.sa!=null&&m.sa==m.sb?`<div class=pen>Penalti: <input type=number min=0 value="${m.pa??''}" onchange="sc('${m.id}','pa',this.value)"> : <input type=number min=0 value="${m.pb??''}" onchange="sc('${m.id}','pb',this.value)"></div>`:''}${m.nw?`<div class=m style="grid-column:1/-1">📰 ${esc(m.nw)}${pv(m)}${sv(m)}</div>`:''}${RO?'':mb(m)}</div>`}).join('')+'</div>';
+ if(t.champ)return h;
+ const all=t.ph=='L'?t.ms.filter(m=>!m.k):t.ms.filter(m=>m.r==t.rc),ok=all.every(m=>m.sa!=null||m.vd);
+ return h+(RO?'':ok?`<button class=p style="width:100%" onclick="nx()">${t.f=='rr'?'🏆 Turnirni yakunlash':'⏭ Keyingi bosqichni yaratish'}</button>`:`<p class=m>Oʻynalgan: ${all.filter(m=>m.sa!=null||m.vd).length}/${all.length}. Hammasi kiritilgach keyingi bosqich ochiladi.</p>`)}
+function tbl(t,g){const rk=tb(t,g),n=rk.length;return `<table class=tbl><tr><th>#</th><th>Ishtirokchi</th><th>O</th><th>G</th><th>D</th><th>M</th><th>±</th><th>Ochko</th></tr>`+
+ rk.map((x,i)=>`<tr${dpd(t,x.id)?' style="opacity:.55"':''} class="${t.f=='swiss'&&n>=24?(i<8?'q1':i<24?'q2':'q3'):t.f=='grp'&&i<2?'q1':''}"><td>${i+1}</td><td>${esc(lb(t,x.id))}${esc(ih(t,x.id))}${dpd(t,x.id)?' 🚪':''}</td><td>${x.o}</td><td>${x.w}</td><td>${x.d}</td><td>${x.l}</td><td>${x.gd}</td><td><b>${x.pts}</b></td></tr>`).join('')+'</table>'}
+function vJ(t){if(!t.on)return '<p class=m>Turnir hali boshlanmagan.</p>';let h=jbq(t);
+ if(t.f=='grp')h+=t.gr.map((_,gi)=>`<div class=card><b>Guruh ${String.fromCharCode(65+gi)}</b>${tbl(t,gi)}</div>`).join('');
+ else if(t.f!='ko')h+=`<div class=card>${tbl(t,0)}${t.f=='swiss'?'<p class=m>🟩 1–8: 1/8 final · 🟨 9–24: pley-off · 🟥 25+: chiqdi</p>':''}</div>`;
+ const kms=t.ms.filter(m=>m.k);if(kms.length){const st=[...new Set(kms.map(m=>m.st))];
+  h+=st.map(s=>`<div class=card><b>${esc(s)}</b>${kms.filter(m=>m.st==s).map(m=>`<div class=m style="padding:3px 0">${esc(lb(t,m.a))} <b style="color:var(--t)">${m.sa??'–'}:${m.sb??'–'}</b>${m.pa!=null?` (pen ${m.pa}:${m.pb})`:''} ${esc(lb(t,m.b))}</div>`).join('')}</div>`).join('')}
+ const al=awl(t);if(al.length)h+=`<div class=card><b>🏆 Sovrinlar${t.champ?'':' (hozircha)'}</b>${al.map(s=>`<div style="padding:3px 0">${esc(s)}</div>`).join('')}<div class=row style="margin-top:6px"><button onclick="V.cert=V.cert==T().id?null:T().id;render()">🎖 Sertifikatlar</button></div></div>${certp(t)}`;
+ return h}
+
+function rep(t,r){const ms=t.ms.filter(m=>m.r==r&&!m.vd),pd=ms.filter(m=>m.sa!=null),L=m=>`${lb(t,m.a)}  ${m.sa}–${m.sb}  ${lb(t,m.b)}`,st=ms[0]?ms[0].st:'';
+ const gl=pd.reduce((s,m)=>s+m.sa+m.sb,0),gs={};let big=null;
+ pd.forEach(m=>{if(!big||Math.abs(m.sa-m.sb)>Math.abs(big.sa-big.sb))big=m;gs[m.a]=(gs[m.a]||0)+m.sa;gs[m.b]=(gs[m.b]||0)+m.sb});
+ const top=Object.entries(gs).sort((a,b)=>b[1]-a[1])[0],sl=[];
+ for(let i=0;i<pd.length;i+=10)sl.push({h:r+'-tur natijalari',s:st,l:pd.slice(i,i+10).map(L)});
+ sl.push({h:'Tur statistikasi',s:st,l:[`Oʻyinlar: ${pd.length} / ${ms.length}`,`Gollar: ${gl} (oʻrtacha ${(gl/(pd.length||1)).toFixed(2)})`,`Durang: ${pd.filter(m=>m.sa==m.sb).length}`,big&&`Eng katta hisob: ${L(big)}`,top&&`Eng koʻp gol: ${lb(t,top[0])} (${top[1]})`]});
+ if(t.f!='ko'&&t.ms.some(m=>!m.k&&m.r<=r)){const l=t.f=='grp'?t.gr.flatMap((_,gi)=>tb(t,gi,r).slice(0,2).map((x,i)=>`${String.fromCharCode(65+gi)}${i+1}. ${lb(t,x.id)}  ${x.pts} ochko`)).slice(0,10):tb(t,0,r).slice(0,10).map((x,i)=>`${i+1}. ${lb(t,x.id)}  ${x.pts} och  ${x.gf}:${x.ga}`);sl.push({h:'Jadval (top 10)',s:r+'-turdan keyin',l})}
+ const nm=t.ms.filter(m=>m.r==r+1);
+ sl.push(nm.length?{h:(r+1)+'-tur oʻyinlari',s:'Muddat: '+fd(dl(t,r+1)),l:nm.slice(0,10).map(m=>`${lb(t,m.a)}  vs  ${lb(t,m.b)}`) turbidity}:{h:t.champ?'🏆 Chempion':'Tur yakunlandi',s:'',l:[t.champ?lb(t,t.champ):'Keyingi bosqich yaratiladi']});
+ if(t.champ&&r==t.rc)sl.push({h:'🏆 Turnir sovrinlari',s:t.nm,l:awl(t)});
+ return sl}
+function draw(t,s,i,n){const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');
+ const g=x.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#0a1030');g.addColorStop(1,'#2447c8');x.fillStyle=g;x.fillRect(0,0,1080,1350);
+ x.fillStyle='#ffd23f';x.font='bold 30px sans-serif';x.fillText('⚽ '+t.nm.toUpperCase(),60,90);
+ x.fillStyle='#fff';x.font='bold 64px sans-serif';x.fillText(s.h,60,190);x.fillStyle='#9fb4ff';x.font='34px sans-serif';x.fillText(s.s||'',60,245);
+ s.l.filter(Boolean).forEach((l,j)=>{let f=s.big?76:44;x.font=f+'px sans-serif';while(x.measureText(l).width>960&&f>20){f-=2;x.font=f+'px sans-serif'}x.fillStyle=j%2?'#dfe7ff':'#fff';x.fillText(l,60,350+j*(s.big?150:84))});
+ x.fillStyle='#9fb4ff';x.font='32px sans-serif';x.fillText('t.me/efootball_tournamentt',60,1290);x.fillText((i+1)+'/'+n,950,1290);return c.toDataURL()}
+function ts(t){const R={};const rw=i=>R[i]=R[i]||{id:i,o:0,w:0,d:0,gf:0,ga:0,pts:0};
+ t.ms.forEach(m=>{if(m.sa==null)return;const A=rw(m.a),B=rw(m.b);A.o++;B.o++;A.gf+=m.sa;A.ga+=m.sb;B.gf+=m.sb;B.ga+=m.sa;if(m.sa>m.sb){A.w++;A.pts+=3}else if(m.sa<m.sb){B.w++;B.pts+=3}else{A.d++;B.d++;A.pts++;A.pts++}});return Object.values(R)}
+function aw(t){const L=ts(t);if(!L.length)return null;const G=L.filter(x=>x.o>=3);
+ const best=(P,f,asc)=>P.length?P.slice().sort((a,b)=>asc?f(a)-f(b):f(b)-f(a)||b.pts-a.pts)[0]:null;
+ return{boot:best(L,x=>x.gf),ball:best(L,x=>x.pts+.3*(x.gf-x.ga)+.1*x.gf),glove:best(G,x=>x.ga/x.o,1)}}
+function awl(t){const A=aw(t);if(!A)return['🏆 Chempion: —','👟 Oltin butsa: —','⚽ Oltin top: —','🧤 Oltin qoʻlqop: —','⭐ Turnir MVP: —'];const o=[];if(t.champ)o.push(`🏆 Chempion: ${lb(t,t.champ)}`);{const pd=podium(t);if(pd){pd.s.forEach(id=>o.push(`🥈 2-oʻrin: ${lb(t,id)}`));pd.b.forEach(id=>o.push(`🥉 3-oʻrin: ${lb(t,id)}`))}}
+ o.push(`👟 Oltin butsa: ${lb(t,A.boot.id)} — ${A.boot.gf} gol`,`⚽ Oltin top: ${lb(t,A.ball.id)} — ${A.ball.pts} ochko, gol farqi ${A.ball.gf-A.ball.ga>0?'+':''}${A.ball.gf-A.ball.ga}`);
+ if(A.glove)o.push(`🧤 Oltin qoʻlqop: ${lb(t,A.glove.id)} — oʻyiniga ${(A.glove.ga/A.glove.o).toFixed(2)} gol`);const mv=tmvp(t,'all');if(mv)o.push(`⭐ Turnir MVP: ${lb(t,mv.id)} — ${mv.N} oʻyin, ${mv.GF} gol`);return o}
+const hm=t=>V.hm||(t.ms.filter(m=>m.r==cur(t)).some(m=>m.sa!=null)?'r':'a');
+const hr=t=>V.hr||(hm(t)=='a'?cur(t):lastDone(t));
+function anx(t,r){const ms=t.ms.filter(m=>m.r==r),st=ms[0]?ms[0].st:'',sl=[],pb=ms.map(m=>({m,p:m.pp||(m.sa==null&&!RO?(m.pp=pr3(m.a,m.b)):pr3(m.a,m.b,m.id))}));if(!RO)save();
+ for(let i=0;i<ms.length;i+=10)sl.push({h:r+'-tur: kim kim bilan?',s:st+' · muddat '+fd(dl(t,r)),l:ms.slice(i,i+10).map(m=>`${lb(t,m.a)}  ⚔  ${lb(t,m.b)}`)});
+ const fv=[];pb.forEach(({m,p})=>{fv.push({id:m.a,p:p[0]});fv.push({id:m.b,p:p[2]})});fv.sort((a,b)=>b.p-a.p);
+ const eq=!fv.length||fv[0].p-fv[fv.length-1].p<3,cl=pb.slice().sort((a,b)=>Math.abs(a.p[0]-a.p[2])-Math.abs(b.p[0]-b.p[2]))[0];
+ sl.push({h:'⭐ Tur favoritlari',s:r+'-tur prognozi',l:eq?['Hali statistika yoʻq —','hamma teng imkoniyatda 🎲']:fv.slice(0,3).map((x,i)=>`${['🥇','🥈','🥉'][i]} ${lb(t,x.id)} — ${x.p}%`).concat(cl?['','⚖️ Eng teng juftlik:',`${lb(t,cl.m.a)} ${cl.p[0]}% : ${cl.p[2]}% ${lb(t,cl.m.b)}`]:[])});
+ return sl}
+function vH(t){if(!t.on)return '<p class=m>Turnir boshlangach hisobot shu yerda chiqadi.</p>';
+ const r=hr(t);return alc(t)+`<div class=card><div class=row><button class="${hm(t)=='a'?'on':''}" onclick="V.hm='a';V.hr=null;V.si=0;render()">📣 Tur anonsi</button><button class="${hm(t)=='a'?'':'on'}" onclick="V.hm='r';V.hr=null;V.si=0;render()">📊 Natijalar</button></div><select style="margin-top:6px" onchange="V.hr=+this.value;V.si=0;render()">${Array.from({length:t.rc},(_,i)=>`<option value=${i+1} ${i+1==r?'selected':''}>${i+1}-tur hisoboti</option>`).join('')}</select><div id=hs></div></div>`}
+function alr(t){return[...new Set(t.ms.filter(m=>m.sa!=null&&m.sb!=null).map(m=>m.r))].sort((a,b)=>a-b)}
+function alx(t){let R=alr(t);const sel=(V.als||[]).filter(r=>R.includes(r)),n=+V.aln||0;R=sel.length?sel:n>0?R.slice(-n):R;
+ const N=(id,m)=>{const c=dn(t,id,m),f=flagOf(c);return(f.fl?f.fl+' ':'')+(f.nm||c)},
+ ln=m=>`${N(m.a,m)} ${m.sa}:${m.sb} ${N(m.b,m)}`+(m.pa!=null&&m.sa==m.sb?` (pen. ${m.pa}:${m.pb})`:'')+(m.aw?' (texnik)':''),items=[];
+ R.forEach(r=>{const g={};t.ms.filter(m=>m.r==r&&m.sa!=null&&m.sb!=null).forEach(m=>{const h=!r&&t.f=='fr'?'Doʻstona oʻyinlar':(m.k&&m.st?m.st:r+'-tur');(g[h]=g[h]||[]).push(m)});
+  Object.entries(g).forEach(([h,l])=>{items.push({h:1,t:h});l.forEach(m=>items.push({t:ln(m)}))})});
+ const LIM=3800,parts=[];let cur=[],len=0,ch='';
+ const sz=a=>a.reduce((s,x)=>s+x.t.length+2,0);
+ items.forEach(it=>{if(it.h)ch=it.t;const add=it.t.length+(it.h&&cur.length?2:1);
+  if(len+add>LIM&&cur.length){const carry=[];while(cur.length&&cur[cur.length-1].h)carry.unshift(cur.pop());if(cur.length)parts.push(cur);cur=carry;if(!cur.length&&!it.h)cur=[{h:1,t:ch+' (davomi)'}];len=sz(cur)}
+  cur.push(it);len+=add});
+ if(cur.length)parts.push(cur);
+ return parts.map((c,i)=>{const o=[];c.forEach((x,j)=>{if(x.h&&j)o.push('');o.push(x.t)});
+  return '🏆 '+t.nm+(parts.length>1?` (${i+1}/${parts.length})`:'')+'\n\n'+o.join('\n')+(i==parts.length-1?'\n\n📣 t.me/efootball_tournamentt':'')})}
+function alT(r){const s=V.als||(V.als=[]),i=s.indexOf(r);if(i>=0)s.splice(i,1);else s.push(r);V.aln='';V.alp=null;render()}
+function alg(){const t=T();if(!t)return;const p=alx(t);if(!p.length)return toast('Hali oʻynalgan oʻyin yoʻq');V.alp=p;V.alt=t.id;render();
+ setTimeout(()=>{if($('#alt0'))cpy('#alt0')},0);if(p.length>1)setTimeout(()=>toast('Matn '+p.length+' qismga boʻlindi: 1-qism nusxalandi, qolganlarini alohida nusxalang'),500)}
+function alc(t){const R=alr(t);if(!R.length)return'';const sel=V.als||[],lab=r=>{const m=t.ms.find(x=>x.r==r);return m&&m.k&&m.st?m.st:r+'-tur'};
+ return `<div class=card><b>📋 Barcha natijalar</b><div class=row style="margin-top:6px"><input type=number min=1 style="max-width:160px" placeholder="Faqat oxirgi N tur" value="${V.aln||''}" onchange="V.aln=Math.max(0,+this.value||0)||'';V.als=[];V.alp=null;render()"><button class="${!sel.length&&!V.aln?'on':''}" onclick="V.aln='';V.als=[];V.alp=null;render()">Hammasi</button></div><div class=row style="margin-top:6px">${R.map(r=>`<button class="${sel.includes(r)?'on':''}" onclick="alT(${r})">${esc(lab(r))}</button>`).join('')}</div><button class=p style="width:100%;margin-top:6px" onclick="alg()">📋 Barcha natijalar</button>`
+ +(V.alp&&V.alt==t.id?V.alp.map((x,i)=>`<textarea id=alt${i} rows=8 readonly style="margin-top:6px">${esc(x)}</textarea><button class=p style="margin-top:6px" onclick="cpy('#alt${i}')">📋 Nusxalash${V.alp.length>1?' '+(i+1)+'/'+V.alp.length:''}</button>`).join(''):'')+`</div>`}
+function hs(){const t=T(),r=hr(t);if(hm(t)=='a'){$('#hs').innerHTML=ap(t,r);return}const sl=rep(t,r),i=Math.min(V.si,sl.length-1),txt=sl.map(s=>s.h+(s.s?' ('+s.s+')':'')+'\n'+s.l.filter(Boolean).join('\n')).join('\n\n')+'\n\n📣 t.me/efootball_tournamentt';
+ $('#hs').innerHTML=`<div class=row style="margin:8px 0"><button onclick="V.si=Math.max(0,${i}-1);render()">◀</button><span class=m style="flex:1;text-align:center">Slayd ${i+1}/${sl.length}</span><button onclick="V.si=Math.min(${sl.length-1},${i}+1);render()">▶</button></div>
+ <img src="${draw(t,sl[i],i,sl.length)}" alt="banner"><p class=m>Banner/slaydni saqlash uchun rasmni uzoq bosing.</p><h3>Matn hisobot</h3><textarea id=ht rows=9 readonly>${esc(txt)}</textarea>
+ <button class=p style="margin-top:6px" onclick="cpy('#ht')">📋 Nusxalash</button>`}
+function cpy(s){const e=$(s);e.select();try{navigator.clipboard.writeText(e.value).then(()=>toast('Nusxalandi'),()=>toast('Matnni belgilab nusxalang'))}catch(x){try{document.execCommand('copy');toast('Nusxalandi')}catch(y){toast('Matnni belgilab nusxalang')}}}
+
+function vP(){return `<div class=card><input placeholder="Username yoki ism qidirish…" value="${esc(V.q||'')}" oninput="V.q=this.value;V.pp=null;pf()"><div id=pr style="margin-top:8px"></div></div>`}
+function pf(){const q=(V.q||'').toLowerCase().replace('@','');const L=S.players.filter(p=>!q||p.tg.toLowerCase().includes(q)||p.nm.toLowerCase().includes(q));
+ let h=V.pp?'<button onclick="V.pp=null;pf()">⬅ Roʻyxatga qaytish</button>':plist(L);
+ const p=S.players.find(x=>x.id==V.pp);
+ if(p){const o=pst(p.id);h+=`<img alt=foto src="${avU(p.id)}" style="width:72px;max-width:72px;height:72px;border-radius:14px;object-fit:cover;margin-top:8px"><h3>${esc(p.nm)} <span class=m>@${esc(p.tg)}</span></h3><div class="row adm" style="margin:6px 0"><input id=pn value="${esc(p.nm)}"><button onclick="pnm('${p.id}')">✏️ Ismni saqlash</button></div><div class="row adm" style="margin:6px 0"><input id=pc placeholder="Klub / davlat (oxirgi turnir)" value="${esc(lcl(p.id))}"><button onclick="pcl('${p.id}')">✏️ Klubni saqlash</button></div><div class="row adm" style="margin:6px 0"><label class=m style="cursor:pointer">📷 Rasm yuklash<input type=file accept="image/*" style="display:none" onchange="avu('${p.id}',this.files[0])"></label>${AV[p.id]?`<button onclick="avd('${p.id}')">🗑 Rasmni oʻchirish</button>`:''}</div><div>${form(o.f)} ${o.ti?'🏆×'+o.ti:''}${o.bt?' 👟×'+o.bt:''}${o.bl?' ⚽×'+o.bl:''}${o.bg?' 🧤×'+o.bg:''}${o.mv?' ⭐×'+o.mv:''}${o.m2?' 🥈×'+o.m2:''}${o.m3?' 🥉×'+o.m3:''}</div>
+ <p>Oʻyin: <b>${o.N}</b> · G‘alaba: <b>${o.W}</b> · Durang: <b>${o.D}</b> · Magʻlubiyat: <b>${o.L}</b><br>Urgan: <b>${o.GF}</b> · Oʻtkazgan: <b>${o.GA}</b> · G‘alaba foizi: <b>${o.N?Math.round(o.W/o.N*100):0}%</b> · Oʻrtacha gol: <b>${o.N?(o.GF/o.N).toFixed(2):0}</b></p>
+ ${pass(p.id)}${tro(p.id)}<b>Turnirlar tarixi</b>`+o.tr.map(r=>`<div class=m style="padding:4px 0;border-bottom:1px solid var(--b)">${esc(r.t.nm)} · ${esc(cl(r.t,p.id))||'—'}${r.t.f=='fr'?'':` <input class=adm style="width:150px;display:inline-block;padding:3px 6px;font-size:13px" placeholder="klub" value="${esc(cl(r.t,p.id))}" onchange="tcl('${r.t.id}','${p.id}',this.value)">`} · ${r.w}G ${r.d}D ${r.l}M · ${r.gf}:${r.ga}${r.t.champ==p.id?' 🏆':''}</div>`).join('')}
+ if(p)h+=`<h3>🪪 Karta banneri</h3><img alt=karta src="${pcard(p.id)}"><p class=m>Rasmni uzoq bosib saqlang.</p>`;$('#pr').innerHTML=h||'<span class=m>Hech narsa topilmadi.</span>'}
+function vC(){const o=S.players.map(p=>`<option value=${p.id}>@${esc(p.tg)} · ${esc(gdn(p.id))}</option>`).join('');
+ return `<div class=card><div class=row><select id=ca onchange="cp()"><option value="">1-ishtirokchi</option>${o}</select><select id=cb onchange="cp()"><option value="">2-ishtirokchi</option>${o}</select></div><div id=cr style="margin-top:10px"></div></div>`}
+function cp(){const a=$('#ca').value,b=$('#cb').value,e=$('#cr');if(!a||!b||a==b){e.innerHTML='<span class=m>Ikki xil ishtirokchini tanlang.</span>';return}
+ const A=pst(a),B=pst(b),H=h2h(a,b),str=o=>(o.W+o.D*.5+1)/(o.N+2),av=o=>o.N?(o.GF-o.GA)/o.N:0,hh=H.n?((H.a+H.d*.5+.5)/(H.n+1)-.5):0;
+ const d=2.5*(str(A)-str(B))+.35*(av(A)-av(B))+1.2*hh,pa=1/(1+Math.exp(-d)),PA=Math.round(.8*pa*100),PB=Math.round(.8*(1-pa)*100),PD=100-PA-PB;
+ const row=(n,x,y)=>`<tr><td>${x}</td><td style="text-align:center;color:var(--m)">${n}</td><td style="text-align:right">${y}</td></tr>`;
+ e.innerHTML=`<b>Gʻalaba ehtimoli (taxminiy)</b><div class=bar style="margin:6px 0"><div style="width:${PA}%;background:var(--a)">${PA}%</div><div style="width:${PD}%;background:#8a90a8">${PD}%</div><div style="width:${PB}%;background:var(--r)">${PB}%</div></div>
+ <div class=row style="justify-content:space-between"><b>${esc(gdn(a))}</b><span class=m>durang</span><b>${esc(gdn(b))}</b></div>
+ <table class=tbl style="margin-top:8px">${row('Oʻyinlar',A.N,B.N)}${row('Gʻalaba',A.W,B.W)}${row('Durang',A.D,B.D)}${row('Magʻlubiyat',A.L,B.L)}${row('Urgan gol',A.GF,B.GF)}${row('Oʻtkazgan gol',A.GA,B.GA)}${row('Oʻrtacha gol',av(A)?(A.GF/A.N).toFixed(2):'0',av(B)?(B.GF/B.N).toFixed(2):'0')}${row('Gʻalaba foizi',(A.N?Math.round(A.W/A.N*100):0)+'%',(B.N?Math.round(B.W/B.N*100):0)+'%')}${row('Chempionlik',A.ti,B.ti)}${row('Oʻzaro oʻyinlar',H.a,H.b)}</table>
+ <p class=m>Oʻzaro: ${H.n} oʻyin, ${H.d} durang, gollar ${H.ga}:${H.gb}. Formasi: ${form(A.f)} | ${form(B.f)}<br>Hisob oʻyin tarixi, gol farqi va oʻzaro uchrashuvlarga asoslangan; maʼlumot kam boʻlsa 50/50 ga yaqin chiqadi.</p>${cx(a,b,A,B,H,PA,PD,PB)}`}
+function elo0(){const E={},L=[];S.tours.forEach(t=>t.ms.forEach(m=>{if(m.sa!=null&&!m.aw)L.push([m.at||t.at||0,m,t.f=='fr'?.6:1])}));L.sort((a,b)=>a[0]-b[0]);
+ const g=id=>E[id]=E[id]||{id,e:1000,o:0,w:0};
+ L.forEach(([,m,wt])=>{const A=g(m.a),B=g(m.b),w=win(m),sa=w==m.a?1:w==m.b?0:.5,ea=1/(1+Math.pow(10,(B.e-A.e)/400)),k=24*wt*(1+.25*Math.min(Math.abs(m.sa-m.sb),4));A.e+=k*(sa-ea);B.e-=k*(sa-ea);A.o++;B.o++;if(sa==1)A.w++;if(sa==0)B.w++});
+ return Object.values(E).sort((a,b)=>b.e-a.e)}
+function vR(){const L=elo();if(!L.length)return '<div class=card><p class=m>Reyting oʻyinlar oʻynalgach paydo boʻladi.</p></div>';
+ const R=L.map(x=>({...x,p:pst(x.id)}));V.rl=R.slice(0,10).map((x,i)=>`${i+1}. ${gdn(x.id)} — ${Math.round(x.e)}  (${x.o} oʻyin)`);
+ return accCard()+`<div class=card><table class=tbl><tr><th>#</th><th>Ishtirokchi</th><th>OVR</th><th>O</th><th>G</th><th>🏆</th><th>👟⚽</th></tr>${R.slice(0,50).map((x,i)=>`<tr><td>${i+1}</td><td>${esc(gdn(x.id))}</td><td><b>${Math.round(x.e)}</b></td><td>${x.o}</td><td>${x.w}</td><td>${x.p.ti||''}</td><td>${(x.p.bt+x.p.bl)||''}</td></tr>`).join('')}</table><p class=m>Futbolchi kartasi kabi kuch (OVR): hamma 65 dan boshlaydi, gʻalabalar bilan 99 gacha oʻsadi va 65 dan pastga tushmaydi. Kuchli raqibni yutish koʻproq beradi.</p></div>
+ <div class=card><div id=rb></div><textarea id=rt rows=8 readonly style="margin-top:6px">${esc('📈 Umumiy reyting, top 10\n'+V.rl.join('\n')+'\n\n📣 t.me/efootball_tournamentt')}</textarea><button class=p style="margin-top:6px" onclick="cpy('#rt')">📋 Nusxalash</button><p class=m>Banner: rasmni uzoq bosib saqlang.</p></div>`}
+function rb(){const e=$('#rb');if(e&&V.rl)e.innerHTML='<img alt=reyting src="'+draw({nm:'Umumiy reyting'},{h:'🏆 Top 10 reyting',s:'OVR · barcha turnirlar',l:V.rl},0,1)+'">'}
+function dg(){const t=T(),d0=new Date();d0.setHours(0,0,0,0);const ms=t.ms.filter(m=>m.nw&&m.at>=d0.getTime());
+ if(!ms.length){$('#nt').value='Bugun hali natija kiritilmagan.';return}
+ let gl=0,big=ms[0],hi=ms[0];ms.forEach(m=>{gl+=m.sa+m.sb;if(Math.abs(m.sa-m.sb)>Math.abs(big.sa-big.sb))big=m;if(m.sa+m.sb>hi.sa+hi.sb)hi=m});
+ const L=m=>`${lb(t,m.a)} ${m.sa}:${m.sb} ${lb(t,m.b)}`,sen=ms.find(m=>m.nw.includes('Sensatsiya')),tp=(t.f=='swiss'||t.f=='rr')?tb(t,0).slice(0,5).map((x,i)=>`${i+1}. ${lb(t,x.id)} — ${x.pts} ochko`):[];
+ $('#nt').value=`🗞 ${t.nm} · kun dayjesti\n\n⚽ ${ms.length} oʻyin, ${gl} gol\n🔥 Eng katta hisob: ${L(big)}\n`+(hi!=big?`⚡ Eng koʻp gol: ${L(hi)}\n`:'')+(sen?`😱 Kun sensatsiyasi: ${L(sen)}\n`:'')+(tp.length?`\n📊 Jadval, top 5:\n${tp.join('\n')}\n`:'')+'\n📣 t.me/efootball_tournamentt'}
+function fr(){let t=S.tours.find(x=>x.f=='fr');if(!t){t={id:'fr0',nm:'Doʻstona oʻyinlar',pr:'fr',f:'fr',k:0,start:td(),lim:1,rl:{},teams:[],ms:[],rc:0,ph:'',order:[],carry:[],champ:null,on:1,at:Date.now()};S.tours.push(t)}return t}
+function gp0(v){const tg=(v||'').trim().replace(/^@/,'');if(!tg)return null;let p=S.players.find(x=>x.tg.toLowerCase()==tg.toLowerCase());if(!p){p={id:uid(),tg,nm:tg};S.players.push(p)}return p.id}
+function fa(){const t=fr(),s1=$('#s1').value,s2=$('#s2').value,a=gp($('#f1').value),b=gp($('#f2').value);
+ if(!a||!b||a==b||s1===''||s2==='')return toast('Ikki xil ishtirokchi va hisobni kiriting');
+ const sa=Math.max(0,+s1|0),sb=Math.max(0,+s2|0),pb=pr3(a,b);[a,b].forEach(i=>{if(!t.teams.some(x=>x.p==i))t.teams.push({p:i,club:''})});
+ const m=M(0,'Doʻstona',0,a,b,0);m.sa=sa;m.sb=sb;m.at=Date.now();m.pp=pb;m.ca=$('#c1').value.trim();m.cb=$('#c2').value.trim();const d=sa-sb;
+ m.nw=!d?`🤝 ${pl(a).nm} va ${pl(b).nm} durang oʻynadi (${sa}:${sb}).`:`⚽ ${pl(d>0?a:b).nm} ${pl(d>0?b:a).nm} ustidan ${Math.max(sa,sb)}:${Math.min(sa,sb)} hisobda yutdi.${(d>0?pb[0]<pb[2]-8:pb[2]<pb[0]-8)?' 😱 Kutilmagan natija!':''}`;
+ m.nw=fnw(m);t.ms.push(m);V.fd={};fds();save();render();toast('Qoʻshildi')}
+function vF(){const t=fr(),L=t.ms.filter(q=>q.sa!=null).reverse().slice(0,20),m0=L[0];
+ const pt=m0?esc(`🤝 Doʻstona oʻyin\n${m0.ca||pl(m0.a).nm} ${m0.sa}:${m0.sb} ${m0.cb||pl(m0.b).nm}\n${m0.nw}\n\n📣 t.me/efootball_tournamentt`):'';
+ return nep()+fep()+sxp()+pend()+`<div class=card><h3>Doʻstona oʻyin</h3><p class=m>Turnirsiz oʻrtoqlik oʻyini. Natija umumiy reytingga yarim kuch bilan taʼsir qiladi.</p><datalist id=pl1>${S.players.map(p=>`<option value="${esc(p.tg)}">${esc(p.nm)}</option>`).join('')}</datalist>
+ <div class=row><input id=f1 list=pl1 oninput="fh();fdv()" placeholder="@1-ishtirokchi"><input id=f2 list=pl1 oninput="fh();fdv()" placeholder="@2-ishtirokchi"></div>
+ <div class=row style="margin-top:6px"><input id=c1 list=cl1 oninput="fdv()" placeholder="1-klub / davlat"><input id=c2 list=cl1 oninput="fdv()" placeholder="2-klub / davlat"></div><datalist id=cl1>${CLUBS.map(c=>`<option value="${c}">`).join('')}</datalist>
+ <div class=row style="margin-top:6px"><input id=s1 type=number min=0 oninput="fdv()" placeholder="Gol" style="max-width:90px"><input id=s2 type=number min=0 oninput="fdv()" placeholder="Gol" style="max-width:90px"><button class=p onclick="fa()">Qoʻshish</button></div><div style="margin-top:6px"><button onclick="sxo(null)">📷 Skaner / statistika bilan qoʻshish</button></div><div class=row style="margin-top:6px"><select id=ftp onchange="fdv()"><option>FRIENDLY MATCH</option><option>FINAL</option><option>DERBY</option></select><input id=ft oninput="fdv()" placeholder="Vaqti (ixtiyoriy): bugun 21:00"></div><div class=row style="margin-top:6px"><button onclick="fe()">📢 Eʼlon</button><button class=p onclick="fp()">▶ Oʻyinni boshlash</button><button onclick="fdc()">✖ Tozalash</button></div><div id=fh></div></div>`
+ +(L.length?`<div class=card><b>Oxirgi oʻyinlar</b>${L.map(m=>`<div style="padding:5px 0;border-bottom:1px solid var(--b)">${fl2(m,'a')} <b>${m.sa==null?'📅 vs':m.sa+':'+m.sb}</b> ${fl2(m,'b')}${m.tm?` <span class=m>· ${esc(m.tm)}</span>`:''}<div class=m>${esc(m.nw||'')}${sv(m)}</div>${RO?'':mb(m)+fbtn(m)}</div>`).join('')}<textarea id=ft rows=4 readonly style="margin-top:8px">${pt}</textarea><button style="margin-top:6px" onclick="cpy('#ft')">📋 Oxirgi post</button></div>`:'')+clubs()}
+const RL=t=>{const f=t.f,o=[],big=(t.teams.length||t.k)>=24;
+ if(f=='swiss'){o.push(`Liga bosqichi: har kim ${t.R} ta raqib bilan oʻynaydi`);if(big)o.push('1–8 oʻrin: toʻgʻridan 1/8 finalga','9–24 oʻrin: pley-off (bitta oʻyin)','25-oʻrindan pastlar chiqib ketadi','Keyin 1/8, chorak, yarim final va final');else o.push('Eng yaxshilar nokaut bosqichiga chiqadi')}
+ else if(f=='rr')o.push(`Har kim har kim bilan ${t.dbl?'uyda va mehmonda':'bir martadan'} oʻynaydi`,'Gʻalaba 3, durang 1, magʻlubiyat 0 ball','Ball teng boʻlsa: gol farqi, keyin urilgan gollar','Eng koʻp ball toʻplagan — chempion');
+ else if(f=='grp')o.push(`Guruhlar ${t.gs} tadan`,t.th?`Har guruhdan 2 ta + eng yaxshi ${t.th} ta 3-oʻrin chiqadi`:'Har guruhdan 2 ta chiqadi','Gʻalaba 3, durang 1, magʻlubiyat 0 ball','Keyin nokaut: bitta oʻyin');
+ else o.push('Olimpiya tizimi: yutqazgan chiqib ketadi','Har bosqich bitta oʻyin');
+ if(f!='rr')o.push('Nokautda durang boʻlsa — penalti');
+ o.push(`Har tur uchun ${t.lim} kun beriladi`);return o};
+function ann(t){const n=t.teams.length,sl=[];
+ sl.push({h:'📢 Yangi turnir!',s:t.nm,l:[`📋 Format: ${(P[t.pr]||{}).n||''}`,`👥 Ishtirokchilar: ${t.k} tagacha`,`📅 Boshlanish: ${t.start.split('-').reverse().join('.')}`,`⏱ Tur limiti: ${t.lim} kun`,t.pz&&`🎁 Mukofot: ${t.pz}`,t.ct&&`✍️ Qatnashish: ${t.ct}`]});
+ sl.push({h:'📜 Turnir qoidalari',s:t.nm,l:RL(t).map(x=>'• '+x)});
+ sl.push({h:'🏅 Sovrinlar',s:t.nm,l:['🏆 Chempion kubogi','👟 Oltin butsa — eng koʻp gol','⚽ Oltin top — eng yaxshi oʻyinchi','🧤 Oltin qoʻlqop — eng kam gol oʻtkazgan',t.pz&&`🎁 ${t.pz}`]});
+ for(let i=0;i<n;i+=10)sl.push({h:`Roʻyxatdan oʻtganlar (${n}/${t.k})`,s:t.nm,l:t.teams.slice(i,i+10).map((x,j)=>`${i+j+1}. ${lb(t,x.p)}`)});
+ return sl}
+function vE(t){return `<div class=card><div class="row adm"><input placeholder="🎁 Mukofot (ixtiyoriy)" value="${esc(t.pz||'')}" onchange="T().pz=this.value.trim();save();render()"><input placeholder="✍️ Qatnashish: @admin" value="${esc(t.ct||'')}" onchange="T().ct=this.value.trim();save();render()"></div><div id=es></div></div>`}
+function he(){const t=T(),sl=ann(t),i=Math.min(V.ei||0,sl.length-1),
+ txt=`📢 YANGI TURNIR: ${t.nm}\n\n`+sl[0].l.filter(Boolean).join('\n')+'\n\n📜 Qoidalar:\n'+RL(t).map(x=>'• '+x).join('\n')+'\n\n🏅 Sovrinlar:\n🏆 Chempion kubogi\n👟 Oltin butsa\n⚽ Oltin top\n🧤 Oltin qoʻlqop'+(t.pz?'\n🎁 '+t.pz:'')+'\n\n📣 t.me/efootball_tournamentt';
+ $('#es').innerHTML=`<div class=row style="margin:8px 0"><button onclick="V.ei=Math.max(0,${i}-1);render()">◀</button><span class=m style="flex:1;text-align:center">Slayd ${i+1}/${sl.length}</span><button onclick="V.ei=Math.min(${sl.length-1},${i}+1);render()">▶</button></div>
+ <img src="${draw(t,sl[i],i,sl.length)}" alt="banner"><p class=m>Banner/slaydni saqlash uchun rasmni uzoq bosing.</p><h3>Matn eʼlon</h3><textarea id=et rows=10 readonly>${esc(txt)}</textarea><button class=p style="margin-top:6px" onclick="cpy('#et')">📋 Nusxalash</button>`}
+let RO=false,DB=null,AS=null,SM=null,LS={},sT=null;
+const sy=s=>{const e=$('#sy');if(e)e.textContent=s};
+function sync(){if(!DB||RO)return;clearTimeout(sT);sT=setTimeout(async()=>{try{const c=DB.collection('pub'),mj=JSON.stringify([S.players,S.pu||0,S.del||[]]);
+ if(LS.meta!==mj){await c.doc('meta').set({players:S.players,pu:S.pu||0,del:S.del||[]});LS.meta=mj}
+ for(const t of S.tours){const j=JSON.stringify(t);if(LS[t.id]!==j){await c.doc('t_'+t.id).set(JSON.parse(j));LS[t.id]=j}}
+ for(const id of(S.del||[])){if(LS['d'+id])continue;try{await c.doc('t_'+id).delete()}catch(e){}LS['d'+id]=1}
+ const d=new Date();sy('🌐 Bulut bilan sinxron: '+p2(d.getHours())+':'+p2(d.getMinutes()))}catch(e){sy('⚠ Bulutga yozib boʻlmadi'+(e&&e.code?' ('+e.code+')':''))}},900)}
+function cx(a,b,A,B,H,PA,PD,PB){const na=gdn(a),nb=gdn(b),n=Math.min(A.N,B.N),
+ cf=n<3?'⚠️ Kam maʼlumot — prognoz ishonchsiz':n<10?'🟡 Oʻrtacha ishonch darajasi':'🟢 Yaxshi ishonch darajasi',
+ w5=o=>o.f.slice(-5).filter(x=>x=='G').length,fm=o=>o.f.slice(-5).map(x=>({G:'🟩',D:'🟨',M:'🟥'})[x]).join('')||'—',ln=[];
+ if(n<3)ln.push(`${na} va ${nb} hali kam oʻynagan, kuchlar teng koʻrinadi (${PA}% : ${PB}%).`);
+ else if(Math.abs(PA-PB)<8)ln.push(`⚖️ Juda teng oʻyin: ${na} ${PA}% — ${nb} ${PB}%.`);
+ else ln.push(`⭐ ${PA>=PB?na:nb} favorit (${Math.max(PA,PB)}%).`);
+ if(n>=3)ln.push(`Oxirgi 5 oʻyin: ${na} — ${w5(A)} gʻalaba, ${nb} — ${w5(B)} gʻalaba.`);
+ if(H.n)ln.push(`Oʻzaro uchrashuvlar: ${na} ${H.a}, ${nb} ${H.b}, durang ${H.d}.`);
+ if(n>=3&&Math.abs(PA-PB)>=8){const U=PA>=PB?B:A,Fv=PA>=PB?A:B;if(w5(U)>w5(Fv))ln.push(`😱 Ehtiyot boʻling: ${PA>=PB?nb:na} oxirgi oʻyinlarda yaxshi formada!`)}
+ if(n>=3&&A.GF/A.N+B.GF/B.N>=5)ln.push('🔥 Gol koʻp urilishi kutilmoqda.');
+ const txt=`🆚 ${na} vs ${nb}\n`+ln.join('\n')+'\n\n📣 t.me/efootball_tournamentt';
+ const img=dueln(a,b,na,nb,PA,PD,PB,fm(A),fm(B),H,cf);
+ return `<p><b>${cf}</b></p><h3>🖼 Duel banneri</h3><img alt=duel src="${img}"><p class=m>Rasmni uzoq bosib saqlang.</p><h3>Prognoz matni</h3><textarea id=cpt rows=6 readonly>${esc(txt)}</textarea><button class=p style="margin-top:6px" onclick="cpy('#cpt')">📋 Nusxalash</button>`}
+const pv=m=>{if(!m.pp||m.sa==null||m.aw)return'';const w=win(m),o=w==m.a?0:w==m.b?2:1,ok=m.pp.indexOf(Math.max(...m.pp))==o;return `<br>🔮 Prognoz ${m.pp[0]}% · ${m.pp[1]}% · ${m.pp[2]}% — ${ok?'✅ toʻgʻri':'❌ chiqmadi'}`};
+function acc(ms){let n=0,h=0,best=null;ms.forEach(m=>{if(!m.pp||m.sa==null||m.aw)return;const w=win(m),o=w==m.a?0:w==m.b?2:1;n++;if(m.pp.indexOf(Math.max(...m.pp))==o)h++;if(!best||m.pp[o]<best.p)best={m,p:m.pp[o]}});return{n,h,best}}
+const accCard=t=>{const a=acc(t?t.ms:S.tours.flatMap(x=>x.ms));return a.n?`<div class=card>🔮 <b>Prognoz aniqligi: ${Math.round(a.h/a.n*100)}%</b> <span class=m>(${a.h}/${a.n} oʻyin)</span>${a.best&&a.best.p<=25?`<div class=m>😱 Eng katta sensatsiya: ${esc(dnm(a.best.m,'a'))} ${a.best.m.sa}:${a.best.m.sb} ${esc(dnm(a.best.m,'b'))} (imkoniyat ${a.best.p}%)</div>`:''}</div>`:''};
+function pa(){const t=T(),a=acc(t.ms);$('#nt').value=a.n?`🔮 ${t.nm} · prognoz hisoboti\n\nIlova ${a.n} ta oʻyinni oldindan baholadi, ${a.h} tasi toʻgʻri chiqdi (${Math.round(a.h/a.n*100)}%).`+(a.best&&a.best.p<=25?`\n😱 Eng katta sensatsiya: ${lb(t,a.best.m.a)} ${a.best.m.sa}:${a.best.m.sb} ${lb(t,a.best.m.b)} (imkoniyat atigi ${a.best.p}%)`:'')+'\n\nSiz qanday oʻylagan edingiz? 👇\n📣 t.me/efootball_tournamentt':'Hali prognozi saqlangan oʻyin yoʻq.'}
+function shr(f){return new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(),'image/jpeg',.8)};i.onerror=no;i.src=u})}
+function fh(){const e=$('#fh');if(!e)return;const g=v=>{const tg=(v||'').trim().replace(/^@/,'').toLowerCase(),p=S.players.find(x=>x.tg.toLowerCase()==tg);return p&&p.id},a=g($('#f1').value),b=g($('#f2').value);
+ if(!a||!b||a==b){e.innerHTML='';return}
+ const sub=ms=>{const o={n:0,a:0,d:0,b:0,ga:0,gb:0};ms.forEach(m=>{if(m.sa==null)return;let x,y;if(m.a==a&&m.b==b){x=m.sa;y=m.sb}else if(m.a==b&&m.b==a){x=m.sb;y=m.sa}else return;o.n++;o.ga+=x;o.gb+=y;x>y?o.a++:x<y?o.b++:o.d++});return o};
+ const f=sub(fr().ms),H=h2h(a,b),[x,d,y]=pr3(a,b),na=esc(($('#c1').value||'').trim()||gdn(a)),nb=esc(($('#c2').value||'').trim()||gdn(b)),gd=f.ga-f.gb;
+ e.innerHTML=`<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--b)"><b>🤝 ${na} vs ${nb}</b><div style="margin:6px 0">${f.n?`Doʻstona: <b>${f.n}</b> oʻyin · ${na} <b>${f.a}</b> gʻalaba · ${nb} <b>${f.b}</b> · durang ${f.d}<br>Gollar: ${f.ga}:${f.gb} (${na} uchun ${gd>0?'+':''}${gd})`:'Ular hali doʻstona oʻynamagan.'}</div><div class=m>Barcha oʻyinlarda: ${H.n} oʻyin, ${H.a}–${H.d}–${H.b}, gollar ${H.ga}:${H.gb}</div><div class=bar style="margin-top:6px"><div style="width:${x}%;background:var(--a)">${x}%</div><div style="width:${d}%;background:#8a90a8">${d}%</div><div style="width:${y}%;background:var(--r)">${y}%</div></div></div>`}
+const SF=[['score','Gol'],['poss','Egalik %'],['shots','Zarba'],['sot','Aniq zarba'],['fouls','Qoidabuzarlik'],['off','Ofsayd'],['corners','Burchak'],['fk','Shtraf zarbasi'],['pass','Uzatma'],['pacc','Aniq uzatma'],['cross','Markazga uzatma'],['int','Toʻsiq'],['tack','Tackle'],['saves','Seyv']];
+function fm(id){for(const t of S.tours){const m=t.ms.find(x=>x.id==id);if(m)return{t,m}}return null}
+const sv=m=>{if(!m.xs)return'';const a=m.xs.a||{},b=m.xs.b||{},f=k=>(a[k]??'–')+'–'+(b[k]??'–');return `<br>📊 Egalik ${f('poss')}% · Zarba ${f('shots')} (aniq ${f('sot')}) · Uzatma ${f('pass')}`};
+const mb=m=>`<div class=row style="grid-column:1/-1;margin-top:4px"><button onclick="sxo('${m.id}')">📷 Skaner / qoʻlda statistika</button>${m.sa==null&&!m.vd&&!m.k?`<button onclick="vdo('${m.id}',1)">⏹ Oʻtkazilmadi</button>`:''}${m.vd?`<button onclick="vdo('${m.id}',0)">↩ Qayta ochish</button>`:''}${m.sa==null?`<button onclick="awin('${m.id}','a')">🏳 ${esc(dnm(m,'a'))} avto-gʻalaba</button><button onclick="awin('${m.id}','b')">🏳 ${esc(dnm(m,'b'))} avto-gʻalaba</button>`:''}${m.sa!=null?`<button onclick="swp('${m.id}')">⇄ Uy/Mehmon</button><button onclick="ne('${m.id}')">✏️ Sharhni tahrirlash</button>`:''}</div>`;
+function swp(id){if(RO)return;const f=fm(id);if(!f)return;const{t,m}=f;[m.a,m.b]=[m.b,m.a];[m.ca,m.cb]=[m.cb,m.ca];delete m.ne;if(m.pp)m.pp=[m.pp[2],m.pp[1],m.pp[0]];if(m.sa!=null&&m.sb!=null)m.nw=t.f=='fr'?fnw(m):nw(t,m);save();render();toast('⇄ Uy/Mehmon almashtirildi')}
+function sxo(mid){if(RO)return;V.sxb=null;let h,g;
+ if(mid){const f=fm(mid),m=f.m,s0=m.xs||{},p=m.sa!=null;V.sx={mid,h:m.a,g:m.b,d:{h:{...(s0.a||{}),...(p?{score:m.sa}:{})},g:{...(s0.b||{}),...(p?{score:m.sb}:{})}}}}
+ else{h=gp($('#f1').value);g=gp($('#f2').value);if(!h||!g||h==g)return toast('Avval ikki xil ishtirokchini kiriting');V.sx={mid:null,h,g,ch:$('#c1').value.trim(),cg:$('#c2').value.trim(),d:{h:{},g:{}}}}
+ render();window.scrollTo(0,0)}
+function sxp(){const x=V.sx;if(!x)return'';const inp=(s,k)=>`<input type=number inputmode=numeric enterkeyhint=next min=0 value="${x.d[s][k]??''}" onchange="sxi('${s}','${k}',this.value)" style="text-align:center;padding:6px 2px">`;
+ return `<div class=card style="border-color:var(--a)"><b>📷 Qoʻlda statistika</b>
+ <div class=row><div style="flex:1;min-width:110px">🏠 <b>Uy</b> (chap): ${esc(sxl(x,'h'))}</div><button onclick="sxw()">⇄ Almashtirish</button><div style="flex:1;min-width:110px;text-align:right">✈️ <b>Mehmon</b>: ${esc(sxl(x,'g'))}</div></div>
+ <div style="margin:8px 0"><div class=m>⚡ Tezkor yozish: har qatorga chap va oʻng raqam. Tartib: Gol, Egalik, Zarba, Aniq zarba, Qoidabuzarlik, Ofsayd, Burchak, Shtraf, Uzatma, Aniq uzatma, Markazga uzatma, Toʻsiq, Tackle, Seyv. Masalan: 2 1</div><textarea id=sxq rows=3 inputmode=numeric placeholder="2 1&#10;43 57&#10;7 8&#10;4 5" style="margin-top:4px"></textarea><div class=row style="margin-top:4px"><button onclick="sxq()">⚡ Qoʻllash</button></div></div><div id=sxm class=m>${esc(x.note||'')}</div>
+ <table class=tbl>${SF.map(([k,n])=>`<tr><td>${inp('h',k)}</td><td style="text-align:center;color:var(--m)">${n}</td><td>${inp('g',k)}</td></tr>`).join('')}</table>
+ <div class=row style="margin-top:8px"><button class=p onclick="sxv()">💾 Saqlash</button><button onclick="V.sx=null;render()">Bekor</button></div></div>`}
+function sxi(s,k,v){V.sx.d[s][k]=v===''?null:+v}
+function sxw(){const x=V.sx;[x.h,x.g]=[x.g,x.h];[x.ch,x.cg]=[x.cg,x.ch];render()}
+function sxv(){const x=V.sx,hs=x.d.h.score,gs=x.d.g.score;if(hs==null||gs==null)return toast('Ikkala tomon golini kiriting');
+ const st={a:{...x.d.h},b:{...x.d.g}};delete st.a.score;delete st.b.score;
+ if(x.mid){const f=fm(x.mid),t=f.t,m=f.m;if(m.a!=x.h){[m.a,m.b]=[m.b,m.a];[m.ca,m.cb]=[m.cb,m.ca];delete m.ne;if(m.pp)m.pp=[m.pp[2],m.pp[1],m.pp[0]]}
+  m.sa=hs;m.sb=gs;m.xs=st;delete m.aw;delete m.vd;if(!m.pp)m.pp=pr3(m.a,m.b,m.id);m.nw=t.f=='fr'?fnw(m):nw(t,m);m.at=m.at||Date.now()}
+ else{const t=fr(),a=x.h,b=x.g,pb=pr3(a,b);[a,b].forEach(i=>{if(!t.teams.some(y=>y.p==i))t.teams.push({p:i,club:''})});const m=M(0,'Doʻstona',0,a,b,0);m.sa=hs;m.sb=gs;m.xs=st;m.ca=x.ch||'';m.cb=x.cg||'';m.pp=pb;m.at=Date.now();m.nw=fnw(m);t.ms.push(m)}
+ V.sx=null;save();render();toast('✅ Saqlandi')}
+function pass(pid){const K=['poss','shots','sot','pass','pacc','fouls','corners','tack','saves'],s={},c={};let n=0;
+ S.tours.forEach(t=>t.ms.forEach(m=>{if(!m.xs||(m.a!=pid&&m.b!=pid))return;const d=(m.a==pid?m.xs.a:m.xs.b)||{};n++;K.forEach(k=>{if(d[k]!=null&&d[k]!==''){s[k]=(s[k]||0)+ +d[k];c[k]=(c[k]||0)+1}})}));
+ if(!n)return'';const av=k=>c[k]?(s[k]/c[k]).toFixed(1):'–';
+ return `<p class=m><b>🪪 Pasport statistikasi (${n} oʻyin, oʻrtacha)</b><br>Egalik ${av('poss')}% · Zarba ${av('shots')} (aniq ${av('sot')}) · Uzatma ${av('pass')} (aniq ${av('pacc')}) · Burchak ${av('corners')} · Seyv ${av('saves')}</p>`}
+const CLUBS=['Real Madrid','Barcelona','Atletico Madrid','Man City','Liverpool','Arsenal','Chelsea','Man United','PSG','Bayern','Dortmund','Juventus','Inter','Milan','Napoli','Argentina','Brazil','France','Portugal','England','Spain','Germany','Italy','Netherlands','Turkey','Uzbekistan'];
+const fl2=(m,s)=>esc(m[s=='a'?'ca':'cb']||pl(m[s]).nm);
+const fbtn=m=>`<div class=row style="margin-top:4px"><button onclick="fe('${m.id}')">📢 Eʼlon</button></div>`;
+function fp(){const t=fr(),a=gp($('#f1').value),b=gp($('#f2').value);if(!a||!b||a==b)return toast('Ikki xil ishtirokchini kiriting');
+ [a,b].forEach(i=>{if(!t.teams.some(y=>y.p==i))t.teams.push({p:i,club:''})});
+ const m=M(0,'Doʻstona',0,a,b,0);m.ca=$('#c1').value.trim();m.cb=$('#c2').value.trim();m.tm=$('#ft').value.trim();m.ty=$('#ftp').value;m.pp=pr3(a,b);t.ms.push(m);V.fd={};fds();save();render();toast('▶ Oʻyin boshlandi')}
+function fe(id){let m=null;if(id){const f=fm(id);m=f&&f.m}else{const a=gp($('#f1').value),b=gp($('#f2').value);if(a&&b&&a!=b)m={a,b,ca:$('#c1').value.trim(),cb:$('#c2').value.trim(),tm:$('#ft').value.trim(),ty:$('#ftp').value}}
+ if(!m)return toast('Ikki xil ishtirokchini kiriting');V.fe=m;render();window.scrollTo(0,0)}
+function fep(){const m=V.fe;if(!m)return'';const A0=(m.ca||'').trim(),B0=(m.cb||'').trim(),A=A0||pl(m.a).nm,B=B0||pl(m.b).nm,ty=m.ty||'FRIENDLY MATCH',a=m.a,b=m.b,PA=pst(a),PB=pst(b),H=h2h(a,b),[x,d,y]=m.pp||pr3(a,b),
+ f=o=>o.f.slice(-5).map(q=>({G:'🟩',D:'🟨',M:'🟥'})[q]).join('')||'—',un=id=>'@'+pl(id).tg,fg=c=>{const e=FL[c.toLowerCase()];return e?e+' ':''},
+ img=dbn2(m,ty,V.fz=='v'?1920:1080,fg(A0)+A,fg(B0)+B),
+ txt=`MATCHDAY — ${ty}\n${A} 🆚 ${B}\n`+(m.tm?`⏰ ${m.tm}\n`:'')+`\n📊 Ehtimol: ${un(a)} ${x}% · durang ${d}% · ${un(b)} ${y}%\nForma: ${f(PA)} | ${f(PB)}\nOʻzaro: ${H.a}–${H.d}–${H.b}\n\nKim yutadi? Fikringizni yozing 👇\n📣 t.me/efootball_tournamentt`;
+ return `<div class=card style="border-color:var(--y)"><b>📢 Doʻstona oʻyin eʼloni</b><div class=row style="margin:8px 0"><button class="${V.fz!='v'?'on':''}" onclick="V.fz='s';render()">▫ Kvadrat</button><button class="${V.fz=='v'?'on':''}" onclick="V.fz='v';render()">▯ Tik (story)</button></div><img alt=elon src="${img}"><p class=m>Rasmni uzoq bosib saqlang.</p><textarea id=fet rows=9 readonly>${esc(txt)}</textarea><div class=row style="margin-top:6px"><button class=p onclick="cpy('#fet')">📋 Nusxalash</button><button onclick="V.fe=null;render()">Yopish</button></div></div>`}
+function clubs(){const R={};fr().ms.forEach(m=>{if(m.sa==null)return;[[m.ca,m.sa,m.sb],[m.cb,m.sb,m.sa]].forEach(([c,g,h])=>{if(!c)return;const k=c.trim(),r=R[k]=R[k]||{o:0,w:0,d:0,l:0,gf:0,ga:0};r.o++;r.gf+=g;r.ga+=h;g>h?r.w++:g<h?r.l++:r.d++})});
+ const L=Object.entries(R).sort((a,b)=>b[1].w-a[1].w||b[1].o-a[1].o).slice(0,10);
+ return L.length?`<div class=card><b>🏟 Klub / davlat statistikasi (doʻstona)</b><table class=tbl><tr><th>#</th><th>Jamoa</th><th>O</th><th>G</th><th>D</th><th>M</th><th>Gol</th></tr>${L.map(([c,r],i)=>`<tr><td>${i+1}</td><td>${esc(c)}</td><td>${r.o}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf}:${r.ga}</td></tr>`).join('')}</table></div>`:''}
+try{V.fd=JSON.parse(localStorage.getItem('efd')||'null')||{}}catch(e){V.fd={}}
+const fds=()=>{try{localStorage.setItem('efd',JSON.stringify(V.fd||{}))}catch(e){}};
+const FK=['f1','f2','c1','c2','ft','ftp','s1','s2'];
+function fdv(){const d={};FK.forEach(k=>{const e=$('#'+k);if(e)d[k]=e.value});V.fd=d;fds()}
+function fdr(){const d=V.fd||{};FK.forEach(k=>{const e=$('#'+k);if(e&&d[k]!=null)e.value=d[k]});fh()}
+function fdc(){V.fd={};fds();render();toast('Tozalandi')}
+function pend(){const L=fr().ms.filter(m=>m.sa==null);if(!L.length)return'';
+ return `<div class=card style="border-color:var(--g)"><b>▶ Davom etayotgan oʻyinlar (${L.length})</b>${L.map(m=>`<div style="padding:8px 0;border-bottom:1px solid var(--b)">${fl2(m,'a')} <b>vs</b> ${fl2(m,'b')}${m.tm?` <span class=m>· ${esc(m.tm)}</span>`:''}
+ <div class=row style="margin-top:6px"><input type=number min=0 id=pa_${m.id} placeholder="Gol" style="max-width:80px"><input type=number min=0 id=pb_${m.id} placeholder="Gol" style="max-width:80px"><button class=p onclick="pfin('${m.id}')">✅ Yakunlash</button><button onclick="pdel('${m.id}')">✖ Bekor qilish</button></div>
+ <div class=row style="margin-top:6px"><button onclick="sxo('${m.id}')">📷 Skaner / statistika</button><button onclick="fe('${m.id}')">📢 Eʼlon</button><button onclick="swp('${m.id}')">⇄ Uy/Mehmon</button></div></div>`).join('')}</div>`}
+function pfin(id){const f=fm(id),m=f&&f.m;if(!m)return;const a=$('#pa_'+id).value,b=$('#pb_'+id).value;if(a===''||b==='')return toast('Ikkala tomon golini kiriting');
+ m.sa=Math.max(0,+a|0);m.sb=Math.max(0,+b|0);m.at=Date.now();if(!m.pp)m.pp=pr3(m.a,m.b,m.id);m.nw=fnw(m);save();render();toast('✅ Yakunlandi')}
+function pdel(id){const t=fr();t.ms=t.ms.filter(m=>m.id!=id);save();render();toast('Oʻyin bekor qilindi')}
+const FL={argentina:'🇦🇷',arg:'🇦🇷',brazil:'🇧🇷',braziliya:'🇧🇷',france:'🇫🇷',fransiya:'🇫🇷',portugal:'🇵🇹',portugaliya:'🇵🇹',england:'🇬🇧',angliya:'🇬🇧',spain:'🇪🇸',ispaniya:'🇪🇸',germany:'🇩🇪',germaniya:'🇩🇪',italy:'🇮🇹',italiya:'🇮🇹',netherlands:'🇳🇱',niderlandiya:'🇳🇱',turkey:'🇹🇷',turkiya:'🇹🇷',uzbekistan:'🇺🇿','oʻzbekiston':'🇺🇿',belgium:'🇧🇪',croatia:'🇭🇷',morocco:'🇲🇦',japan:'🇯🇵','south korea':'🇰🇷',usa:'🇺🇸',mexico:'🇲🇽',uruguay:'🇺🇾',colombia:'🇨🇴',poland:'🇵🇱',ukraine:'🇺🇦',russia:'🇷🇺',kazakhstan:'🇰🇿',senegal:'🇸🇳',egypt:'🇪🇬',switzerland:'🇨🇭',denmark:'🇩🇰',sweden:'🇸🇪',norway:'🇳🇴'};
+const MON=['YANVAR','FEVRAL','MART','APREL','MAY','IYUN','IYUL','AVGUST','SENTABR','OKTABR','NOYABR','DEKABR'];
+const fdu=d=>d.getDate()+'-'+MON[d.getMonth()]+' | '+p2(d.getHours())+':'+p2(d.getMinutes());
+const rst=(t,r)=>{const d=r<=1?new Date(t.start+'T00:00:00'):dl(t,r-1);return new Date()>=d?'Hozir':fdu(d)};
+function stg(t,r){const s=(t.ms.find(m=>m.r==r)||{}).st||'',K={'Chorak final':'QuarterFinals','Yarim final':'SemiFinals','Final':'Final','1/8 final':'Round of 16','1/16 final':'Round of 32','Pley-off':'Play-offs'};if(K[s])return K[s];if(/^Guruh/.test(s))return 'Group Stage · Round '+r;return 'Round '+r}
+const tl=(t,id)=>cl(t,id)||pl(id).nm;
+const tp=(t,id)=>cl(t,id)||`${pl(id).nm} – @${pl(id).tg}`;
+const fg2=c=>{const e=FL[(c||'').toLowerCase()];return e?e+' ':''};
+function ap(t,r){const ms=t.ms.filter(m=>m.r==r);if(!ms.length)return '<p class=m>Bu turda oʻyin yoʻq.</p>';
+ let ch=0;if(!RO)ms.forEach(m=>{if(m.sa==null&&!m.pp){m.pp=pr3(m.a,m.b);ch=1}});if(ch)save();
+ const sg=stg(t,r),tg=rst(t,r),en=fdu(dl(t,r)),H=V.fz=='v'?1920:1080,n=V.fz=='v'?13:5;
+ let fav='';if(V.afv){const fv=[];ms.forEach(m=>{const p=m.pp||pr3(m.a,m.b);fv.push([m.a,p[0]],[m.b,p[2]])});fv.sort((a,b)=>b[1]-a[1]);if(fv.length&&fv[0][1]-fv[fv.length-1][1]>=3)fav=`⭐ Tur favoriti: ${tl(t,fv[0][0])} (${fv[0][1]}%)`}
+ const imgs=[];for(let i=0;i<ms.length;i+=n)imgs.push(abn(t.nm,sg,ms.slice(i,i+n).map(m=>({A:fg2(cl(t,m.a))+tl(t,m.a),B:fg2(cl(t,m.b))+tl(t,m.b),a:m.a,b:m.b})),['⏰ Boshlanish: '+tg,'⏳ Tugash: '+en,fav],H));
+ const txt=`🏆 ${t.nm}\n\nMatchday | ${sg}\n\n⏰ Boshlanish: ${tg}\n⏳ Tugash: ${en}\n\n`+ms.map((m,i)=>`${i+1}) ${tp(t,m.a)} 🆚 ${tp(t,m.b)}`).join('\n')+(fav?'\n\n'+fav:'');
+ return `<div class=row style="margin:8px 0"><button class="${V.fz!='v'?'on':''}" onclick="V.fz='s';render()">▫ Kvadrat</button><button class="${V.fz=='v'?'on':''}" onclick="V.fz='v';render()">▯ Tik (story)</button><button class="${V.afv?'on':''}" onclick="V.afv=!V.afv;render()">⭐ Favorit</button></div>${imgs.map(s=>`<img src="${s}" style="margin-bottom:8px">`).join('')}<p class=m>Rasmni uzoq bosib saqlang.</p><textarea id=apt rows=12 readonly>${esc(txt)}</textarea><button class=p style="margin-top:6px" onclick="cpy('#apt')">📋 Nusxalash</button>`}
+const LH={},cj=t=>{const{u,...r}=t;return JSON.stringify(r)},pj=()=>JSON.stringify(S.players);
+function touch(){const now=Date.now();S.tours.forEach(t=>{const j=cj(t);if(LH[t.id]!==j){t.u=now;LH[t.id]=j}});const p=pj();if(LH.meta!==p){S.pu=now;LH.meta=p}}
+function dT(){const t=T();if(!t)return;if(V.dc!=t.id){V.dc=t.id;toast('Yana bir marta bosing: turnir butunlay oʻchiriladi');setTimeout(()=>{if(V.dc==t.id)V.dc=null},4000);return}
+ S.del=(S.del||[]).concat(t.id);S.tours=S.tours.filter(x=>x.id!=t.id);V.tid=null;V.dc=null;save();render();toast('🗑 Oʻchirildi')}
+function nrg(){const f=V.ns&&fm(V.ns);if(!f)return toast('Avval pastdagi sharhlardan birini bosib tanlang');const{t,m}=f;delete m.ne;m.nw=t.f=='fr'?fnw(m):nw(t,m);save();render();setTimeout(()=>{const e=$('#nt');if(e)e.value=mrh(t,m,m.nw).plain},0);toast('🔄 Sharh yangilandi')}
+const hsh=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h};
+const pk=(arr,m,k=0)=>arr[(hsh(m.id)+k)%arr.length];
+function stl(m,N){if(!m.xs)return'';const a=m.xs.a||{},b=m.xs.b||{},d=m.sa-m.sb,ok=v=>v!=null&&v!=='',
+ H={n:N(m.a),p:a.poss,sh:a.shots,so:a.sot,sv:a.saves},G={n:N(m.b),p:b.poss,sh:b.shots,so:b.sot,sv:b.saves},W=d>0?H:d<0?G:null,L=d>0?G:d<0?H:null;
+ if(W&&ok(W.p)&&ok(L.p)&&ok(W.sh)&&ok(L.sh)){
+  if(L.p>=W.p+10&&L.sh>W.sh)return pk([`📊 ${L.n} ${L.p}% egalik va ${L.sh} zarba bilan ustun edi, ammo yutqazdi.`,`📊 ${L.n} oʻyinni boshqardi (${L.p}% egalik, ${L.sh} zarba), gʻalaba esa ${W.n} tomonda.`],m);
+  if(W.p<=L.p-6)return pk([`🎯 ${W.n} egalikda ortda (${W.p}%) boʻlsa ham samaraliroq oʻynadi.`,`🎯 ${W.n} toʻpga kam egalik qildi (${W.p}%), lekin natijani oldi.`],m)}
+ const sv=[H,G].filter(x=>ok(x.sv)&&x.sv>=4).sort((x,y)=>y.sv-x.sv)[0];if(sv)return `🧤 ${sv.n} ${sv.sv} seyv bilan darvozani saqladi.`;
+ const ac=[H,G].filter(x=>ok(x.sh)&&ok(x.so)&&x.sh>=5&&x.so/x.sh>=.7)[0];if(ac)return `🎯 ${ac.n} zarbalarining ${Math.round(ac.so/ac.sh*100)}% aniq boʻldi.`;
+ return ok(H.p)&&ok(G.p)?`📊 Egalik ${H.p}–${G.p}%, zarbalar ${H.sh??'–'}–${G.sh??'–'}.`:''}
+function nw(t,m){if(m.ne&&m.ne==m.sa+':'+m.sb)return m.nw;if(m.aw)return awn(t,m);const N=id=>dn(t,id,m),a=N(m.a),b=N(m.b),d=m.sa-m.sb,g=m.sa+m.sb,w=win(m),lo=w==m.a?m.b:m.a,o=[],
+ pw=id=>{const q=pst(id,m.id);return{s:(q.W+q.D*.5+1)/(q.N+2),N:q.N,W:q.W,f:q.f}},A=pw(m.a),B=pw(m.b);
+ const zx=id0=>{const id=al(t,id0),rk=tb(t,m.g),rb=tb(t,m.g,999,m.id),i=rk.findIndex(x=>x.id==id),ib=rb.findIndex(x=>x.id==id),x=rk[i],rm=y=>t.ms.filter(q=>!q.k&&q.g===m.g&&q.sa==null&&!q.vd&&(q.a==y||q.b==y)).length,rem=rm(id),mx=x.pts+3*rem,
+  mv=i<ib?` (⬆️ ${ib+1}-oʻrindan)`:i>ib?` (⬇️ ${ib+1}-oʻrindan)`:'';let s;
+  if(t.f=='swiss'&&rk.length>=24){const c8=rk[7].pts,c24=rk[23].pts,n9=rk[8];
+   if(i<8)s=n9&&x.pts>n9.pts+3*rm(n9.id)?'1/8 final taʼminlandi ✅':'toʻgʻridan 1/8 final zonasida';
+   else if(i<24)s=mx<c8?'toʻgʻridan 1/8 imkoni qolmadi, pley-off kutmoqda':`pley-off zonasida, 1/8 uchun hozirgi chegaraga yana ${Math.max(1,c8-x.pts)} ochko kerak`;
+   else s=mx<c24?'pley-off imkoni qolmadi ❌':`pley-off uchun hozirgi chegaraga yana ${Math.max(1,c24-x.pts)} ochko kerak`}
+  else if(t.f=='grp'&&rk.length>=3){const c2=rk[1].pts,n3=rk[2];
+   if(i<2)s=x.pts>n3.pts+3*rm(n3.id)?'guruhdan chiqish taʼminlandi ✅':'guruhdan chiqish zonasida';
+   else s=mx<c2?'guruhdan chiqish imkoni qolmadi ❌':`chiqish uchun hozirgi chegaraga yana ${Math.max(1,c2-x.pts)} ochko kerak`}
+  else s=i==0?(rk[1]&&x.pts>rk[1].pts+3*rm(rk[1].id)?'chempionlik taʼminlandi 🏆':'jadvalni boshqarmoqda'):(mx<rk[0].pts?'chempionlik imkoni qolmadi':`yetakchidan ${rk[0].pts-x.pts} ochko ortda`);
+  return `📊 ${N(id)} ${i+1}-oʻrinda${mv}: ${s}${rem?` (yana ${rem} oʻyin)`:' — liga bosqichini yakunladi'}.`};
+ if(!d)o.push(w?pk([`🥅 ${N(w)} penaltilarda ${N(lo)} ustidan gʻalaba qozondi (${m.pa}:${m.pb}).`,`🥅 Penalti seriyasida ${N(w)} kuchliroq chiqdi (${m.pa}:${m.pb}).`],m):pk([`🤝 ${a} va ${b} durang oʻynadi (${m.sa}:${m.sb}).`,`🤝 Kuchlar teng: ${a} ${m.sa}:${m.sb} ${b}.`,`🤝 Boʻlinmadi: ${a} va ${b} ${m.sa}:${m.sb}.`],m));
+ else{const W=w==m.a?A:B,Lo=w==m.a?B:A,hs=Math.max(m.sa,m.sb)+':'+Math.min(m.sa,m.sb),big=Math.abs(d)>=3;
+  o.push(big?pk([`🔥 ${N(w)} ${N(lo)} ustidan ${hs} hisobda ishonchli gʻalaba qozondi!`,`🔥 ${N(w)} ${hs} hisobda ${N(lo)} ustidan ustunlik qildi!`,`🔥 Yorqin gʻalaba: ${N(w)} ${hs} ${N(lo)}.`],m):pk([`⚽ ${N(w)} ${N(lo)} ustidan ${hs} hisobda gʻalaba qozondi.`,`⚽ ${N(w)} ${hs} hisobda ${N(lo)} ustidan yutdi.`,`⚽ Gʻalaba ${N(w)} tomonda: ${hs} (${N(lo)} ustidan).`],m));
+  if(W.N&&Lo.N&&Lo.s-W.s>.12)o.push(pk(['😱 Sensatsiya: kuchsizroq hisoblangan ishtirokchi yutdi!','😱 Kutilmagan natija: favorit yutqazdi!','😱 Underdog gʻolib boʻldi!'],m,1));
+  else if(W.N&&Lo.N&&W.s-Lo.s>.12)o.push(pk(['Favorit oʻz soʻzini aytdi.','Kutilganidek: kuchliroq tomon yutdi.'],m,1))}
+ if(m.k)o.push(!w?'⏳ Penalti hisobini kiriting.':m.st=='Final'?`🏆 ${N(w)} — final gʻolibi!`:`✅ ${N(w)} keyingi bosqichga chiqdi, ${N(lo)} turnirni tark etdi.`);
+ else(w?[w]:[m.a,m.b]).forEach(id=>o.push(zx(id)));
+ const sl=stl(m,N);if(sl)o.push(sl);
+ if(w){const W=w==m.a?A:B,Lo=w==m.a?B:A;if(W.f.slice(-2).join('')=='GG')o.push('🔥 3 ketma-ket gʻalaba!');if(Lo.f.slice(-2).join('')=='MM')o.push('📉 3 ketma-ket magʻlubiyat.')}
+ if(g>=6)o.push('⚡ Gollar yomgʻiri!');else if(!g)o.push('🧱 Darvozalar yopiq qoldi.');
+ if(A.N>=3&&B.N>=3)o.push(`📈 Avvalgi gʻalaba foizi: ${a} ${Math.round(A.W/A.N*100)}%, ${b} ${Math.round(B.W/B.N*100)}%.`);
+ return o.slice(0,5).join(' ')}
+function fnw(m){if(m.ne&&m.ne==m.sa+':'+m.sb)return m.nw;if(m.aw)return awn({f:'fr'},m);const nn=(id,c)=>c||pl(id).nm,a=nn(m.a,m.ca),b=nn(m.b,m.cb),sa=m.sa,sb=m.sb,d=sa-sb,pb=m.pp||[33,20,33],o=[],
+ hs=Math.max(sa,sb)+':'+Math.min(sa,sb),W=d>0?a:b,L=d>0?b:a;
+ o.push(!d?pk([`🤝 ${a} va ${b} durang oʻynadi (${sa}:${sb}).`,`🤝 Kuchlar teng: ${a} ${sa}:${sb} ${b}.`],m):Math.abs(d)>=3?pk([`🔥 ${W} ${L} ustidan ${hs} hisobda ishonchli yutdi!`,`🔥 Yorqin gʻalaba: ${W} ${hs} ${L}.`],m):pk([`⚽ ${W} ${L} ustidan ${hs} hisobda yutdi.`,`⚽ ${W} ${hs} hisobda gʻalaba qozondi (${L} ustidan).`],m));
+ if(d&&(d>0?pb[0]<pb[2]-8:pb[2]<pb[0]-8))o.push(pk(['😱 Kutilmagan natija!','😱 Sensatsiya: favorit yutqazdi!'],m,1));
+ const s=stl(m,id=>id==m.a?(m.ca||pl(id).nm):(m.cb||pl(id).nm));if(s)o.push(s);return o.join(' ')}
+function nep(){const e=V.ne;if(!e)return'';const f=fm(e.id);if(!f)return'';return `<div class=card style="border-color:var(--g)"><b>✏️ Sharhni tahrirlash</b><textarea id=net rows=5 style="margin-top:6px" oninput="V.ne.txt=this.value">${esc(e.txt??f.m.nw??'')}</textarea><div class=row style="margin-top:6px"><button class=p onclick="nes()">💾 Saqlash</button><button onclick="ner()">↺ Avtomatik matn</button><button onclick="V.ne=null;render()">Bekor</button></div></div>`}
+function ne(id){if(RO)return;V.ne={id};render();window.scrollTo(0,0)}
+function nes(){const f=V.ne&&fm(V.ne.id);if(!f)return;const m=f.m,v=($('#net').value||'').trim();if(!v)return toast('Matn boʻsh');m.nw=v;m.ne=m.sa+':'+m.sb;V.ne=null;save();render();toast('💾 Sharh saqlandi')}
+function ner(){const f=V.ne&&fm(V.ne.id);if(!f)return;const{t,m}=f;delete m.ne;m.nw=t.f=='fr'?fnw(m):nw(t,m);V.ne=null;save();render()}
+function trh(){const t=T();let r=0;for(let i=1;i<=t.rc;i++)if(t.ms.filter(m=>m.r==i).every(m=>m.sa!=null||m.vd))r=i;if(!r)return toast('Hali birorta tur toʻliq tugamagan');
+ const ms0=t.ms.filter(m=>m.r==r),ms=ms0.filter(m=>!m.vd&&!m.wo),N=id=>dn(t,id),L=m=>`${N(m.a)} ${m.sa}:${m.sb} ${N(m.b)}`,gl=ms.reduce((s,m)=>s+m.sa+m.sb,0);
+ let big=ms[0];ms.forEach(m=>{if(Math.abs(m.sa-m.sb)>Math.abs(big.sa-big.sb))big=m});
+ let sen=null;ms.forEach(m=>{if(!m.pp)return;const w=win(m),o=w==m.a?0:w==m.b?2:1,p=m.pp[o];if(w&&(!sen||p<sen.p))sen={m,p}});
+ const gs={};ms.forEach(m=>{gs[m.a]=(gs[m.a]||0)+m.sa;gs[m.b]=(gs[m.b]||0)+m.sb});const top=Object.entries(gs).sort((a,b)=>b[1]-a[1])[0];
+ const o=[`📖 ${t.nm} · ${r}-tur hikoyasi\n`,`⚽ ${ms.length} oʻyin, ${gl} gol (oʻrtacha ${(gl/ms.length).toFixed(1)}).`];
+ if(big&&big.sa!=big.sb)o.push(`🔥 Eng katta hisob: ${L(big)}.`);
+ if(sen&&sen.p<=25)o.push(`😱 Tur sensatsiyasi: ${L(sen.m)} (imkoniyat ${sen.p}%).`);
+ if(top&&top[1]>0)o.push(`🎯 Eng koʻp gol: ${N(top[0])} (${top[1]}).`);
+ if(t.f=='swiss'||t.f=='rr'){const af=tb(t,0,r),bf=r>1?tb(t,0,r-1):null;if(af.length){const ld=af[0];o.push(bf&&bf[0].id!=ld.id?`👑 Yetakchi almashdi: ${N(ld.id)} (${ld.pts} ochko) ${N(bf[0].id)} oʻrniga chiqdi.`:`👑 Yetakchi: ${N(ld.id)} (${ld.pts} ochko).`);
+  if(bf){let best=null;af.forEach((x,i)=>{const j=bf.findIndex(y=>y.id==x.id),up=j-i;if(up>0&&(!best||up>best.up))best={id:x.id,up,from:j+1,to:i+1}});if(best)o.push(`🚀 Eng katta koʻtarilish: ${N(best.id)} (${best.from}-oʻrindan ${best.to}-oʻringa).`)}}}
+ if(ms.some(m=>m.k)||ms0.some(m=>m.wo)){const ws=ms0.filter(m=>!m.vd).map(win).filter(Boolean).map(N);if(ws.length)o.push(`✅ Keyingi bosqichga chiqdi: ${ws.join(', ')}.`)}
+ if(ms0.some(m=>m.wo))o.push(`🚪 Turnirdan chiqdi: ${ms0.filter(m=>m.wo).map(m=>N(m.dpx)).join(', ')} (raqibi texnik gʻalaba bilan oʻtdi).`);if(ms0.some(m=>m.vd))o.push(`⏹ Oʻtkazilmagan: ${ms0.filter(m=>m.vd).length} ta (tur yopildi yoki ishtirokchi chiqdi, ochko berilmadi).`);o.push(t.ms.some(m=>m.r==r+1)?`⏭ ${r+1}-tur: muddat ${fd(dl(t,r+1))}.`:(t.champ?`🏆 Chempion: ${N(t.champ)}!`:'⏭ Keyingi bosqich tez orada.'));
+ $('#nt').value=o.join('\n')+'\n\n📣 t.me/efootball_tournamentt'}
+function mrh(t,m,txt){const N=id=>dn(t,id,m),hd='#MATCH_REPORT | '+(t.f=='fr'?'DOʻSTONA':m.r+'-TUR'+(m.k&&m.st?' · '+String(m.st).toUpperCase():'')),
+ sc=(m.wo||m.sa==null?N(m.a)+' — '+N(m.b):N(m.a)+' '+m.sa+':'+m.sb+' '+N(m.b))+(m.pa!=null?' (pen. '+m.pa+':'+m.pb+')':''),LK='📣 t.me/efootball_tournamentt';
+ return{plain:hd+'\n\n⚽ '+sc+'\n\n'+txt+'\n\n'+LK,html:'<blockquote><b>'+esc(hd)+'</b><br><br>⚽ '+esc(sc)+'<br><br>'+esc(txt).replace(/\n/g,'<br>')+'</blockquote><p>'+LK+'</p>'}}
+async function cpq(p,h){try{if(navigator.clipboard&&window.ClipboardItem){await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([h],{type:'text/html'}),'text/plain':new Blob([p],{type:'text/plain'})})]);return toast('Nusxalandi')}}catch(e){}
+ try{await navigator.clipboard.writeText(p);toast('Nusxalandi')}catch(e){try{const x=document.createElement('textarea');x.value=p;document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();toast('Nusxalandi')}catch(y){toast('Matnni qoʻlda belgilab nusxalang')}}}
+function cpm(id){const f=fm(id);if(!f||!f.m.nw)return;const h=mrh(f.t,f.m,f.m.nw);cpq(h.plain,h.html)}
+function trCtl(){return''}
+function trb(){return''}
+const migT=ts=>ts.forEach(t=>t.ms.forEach(m=>{if(m.st&&typeof m.st=='object'){m.xs=m.xs||m.st;const o=t.ms.find(q=>q.r==m.r&&typeof q.st=='string');m.st=o?o.st:(t.f=='fr'?'Doʻstona':t.f=='rr'?'Liga':t.f=='swiss'?'Liga bosqichi':t.f=='grp'?'Guruh '+String.fromCharCode(65+(m.g||0)):'')}}));
+migT(S.tours);
+function awn(t,m){if(m.wo)return dpt(t,m);const N=id=>dn(t,id,m),w=m.sa>m.sb?m.a:m.b,l=w==m.a?m.b:m.a,o=[pk([`⚠️ Texnik gʻalaba: ${N(l)} oʻyin oʻtkazmadi, ${N(w)} foydasiga avtomatik 3:0.`,`⚠️ Oʻyin boʻlmadi: ${N(l)} kelmadi. Avtomatik 3:0 — gʻalaba ${N(w)} tomonda.`],m)];
+ if(t.f!='fr'){if(m.k)o.push(m.st=='Final'?`🏆 ${N(w)} — final gʻolibi!`:`✅ ${N(w)} keyingi bosqichga chiqdi, ${N(l)} turnirni tark etdi.`);
+  else{const rk=tb(t,m.g),i=rk.findIndex(x=>x.id==al(t,w));if(i>=0)o.push(`📊 ${N(w)} ${i+1}-oʻrinda (${rk[i].pts} ochko).`)}}
+ o.push('Bu oʻyin reyting va prognoz aniqligiga hisoblanmaydi.');return o.join(' ')}
+function awin(id,s){if(RO)return;const f=fm(id);if(!f)return;const{t,m}=f;m.sa=s=='a'?3:0;m.sb=s=='a'?0:3;m.aw=1;delete m.vd;delete m.xs;delete m.ne;m.at=m.at||Date.now();if(!m.pp)m.pp=pr3(m.a,m.b,m.id);m.nw=awn(t,m);save();render();toast('🏳 Avto gʻalaba yozildi')}
+function pnm(id){if(RO)return;const p=S.players.find(x=>x.id==id),v=($('#pn').value||'').trim();if(!p)return;if(!v)return toast('Ism boʻsh');p.nm=v;save();pf();toast('✏️ Ism yangilandi')}
+const al=(t,id)=>{let x=id,g=0;while(g++<20){const e=(t.tr||[]).find(y=>y.f==x);if(!e)break;x=e.to}return x};
+const ih=(t,id)=>{const o=[];let c=[id],g=0;while(c.length&&g++<20){const n=[];(t.tr||[]).forEach(e=>{if(c.includes(e.to)){o.push(dn(t,e.f));n.push(e.f)}});c=n}return o.length?' (← '+o.join(', ')+')':''};
+function dpd(t,id){const x=(t.teams||[]).find(y=>y.p==id);return x&&x.dp||null}
+function dpn(t){return !!t.on&&!(t.tr||[]).length&&t.ms.every(m=>m.sa==null&&!m.vd)}
+function dpt(t,m){const N=id=>dn(t,id,m),w=m.sa>m.sb?m.a:m.b,l=w==m.a?m.b:m.a;return `🚪 ${N(l)} turnirdan chiqdi: ${N(w)} avtomatik (texnik) gʻalaba bilan ${m.st=='Final'?'chempion boʻldi':'keyingi bosqichga oʻtdi'}.`}
+function dpm(t,id,mode){const nm=dn(t,id);t.ms.forEach(m=>{if((m.a!=id&&m.b!=id)||m.k||m.vd||m.wb)return;
+ if(m.sa==null){m.vd=1;m.dpx=id;m.nw=`⏹ ${dnm(m,'a')} — ${dnm(m,'b')} oʻyini oʻtkazilmadi: ${nm} turnirdan chiqdi, ochko berilmadi.`}
+ else if(mode=='wipe'){m.wb={sa:m.sa,sb:m.sb,pa:m.pa,pb:m.pb,xs:m.xs,nw:m.nw,at:m.at,aw:m.aw,ne:m.ne};m.sa=m.sb=m.pa=m.pb=null;delete m.xs;delete m.aw;delete m.ne;delete m.at;m.vd=1;m.dpx=id;m.nw=`⏹ ${dnm(m,'a')} — ${dnm(m,'b')} natijasi bekor qilindi: ${nm} turnirdan chiqdi.`}})}
+function dpw(t){t.ms.forEach(m=>{if(!m.k||m.sa!=null||m.vd)return;const da=dpd(t,m.a),db=dpd(t,m.b);if(!da&&!db)return;
+ const lo=da&&!db?m.a:m.b,w=lo==m.a?m.b:m.a;m.sa=w==m.a?3:0;m.sb=w==m.a?0:3;m.aw=1;m.wo=1;m.dpx=lo;delete m.vd;delete m.xs;m.at=Date.now();if(!m.pp)m.pp=pr3(m.a,m.b,m.id);m.ne=m.sa+':'+m.sb;m.nw=dpt(t,m)})}
+function dpa(t,id,mode){const x=t.teams.find(y=>y.p==id);if(!x||x.dp)return;x.dp={m:mode,r:cur(t),at:Date.now()};dpm(t,id,mode)}
+function dpo(id){if(RO)return;const t=T();if(!t)return;let e=V.dp;if(!e||e.t!=t.id)e=V.dp={t:t.id,ids:[],mode:'keep'};const i=e.ids.indexOf(id);
+ if(i>=0)e.ids.splice(i,1);else if(e.ids.length>=2)return toast('Bir vaqtda 2 tagacha ishtirokchini chiqarish mumkin');else e.ids.push(id);render();window.scrollTo(0,0)}
+function dpb(t,x){if(RO||!t.on||t.f=='fr'||x.out)return'';if(x.dp)return `<button onclick="dpu('${x.p}')">↩ Qaytarish</button>`;const s=V.dp&&V.dp.t==t.id&&V.dp.ids.includes(x.p);return `<button${s?' class=p':''} onclick="dpo('${x.p}')">🚪 Turnirdan chiqarish</button>`}
+function dpc(t){const e=V.dp;if(!e||e.t!=t.id||!e.ids.length)return'';const nms=e.ids.map(i=>esc(dn(t,i))).join(', '),lg=t.ph=='L'&&['rr','swiss','grp'].includes(t.f);
+ return `<div class=card style="border-color:var(--y)"><b>🚪 Turnirdan chiqarish: ${nms}</b>`+(dpn(t)?`<p class=m>Hali natija yoʻq: ishtirokchi roʻyxatdan olib tashlanadi va jadval oʻchiriladi. Keyin «▶ Turnirni boshlash» bilan jadvalni qayta tuzasiz.</p><div class=row><button class=p onclick="dpg()">✅ Olib tashlash va qayta tuzish</button><button onclick="V.dp=null;render()">Bekor</button></div>`
+ :`<div class=row style="margin-top:6px"><button${e.mode=='keep'?' class=p':''} onclick="V.dp.mode='keep';render()">Oʻynalgan natijalar qolsin, oʻynalmagan oʻyinlar bekor</button>${lg?`<button${e.mode=='wipe'?' class=p':''} onclick="V.dp.mode='wipe';render()">Uning barcha oʻyinlarini bekor qil</button>`:''}</div><p class=m>${e.mode=='wipe'&&lg?'Jadvaldan butunlay chiqadi, boshqalarning ochkosi qayta hisoblanadi.':'Oʻynalmagan oʻyinlarga ochko ham, durang ham berilmaydi.'} Nokautda oʻynalmagan oʻyin boʻlsa, raqib avtomatik texnik gʻalaba bilan oʻtadi.</p><div class=row><button class=p onclick="dpg()">✅ Tasdiqlash</button><button onclick="V.dp=null;render()">Bekor</button></div>`)+`</div>`}
+function dpg(){const t=T(),e=V.dp;if(!t||!e||RO||e.t!=t.id||!e.ids.length)return;const ids=e.ids.slice(0,2);
+ if(dpn(t)){t.teams=t.teams.filter(x=>!ids.includes(x.p));t.on=0;t.ms=[];t.rc=0;t.ph='';t.order=[];t.carry=[];t.champ=null;delete t.gr;V.dp=null;V.sub='m';V.r=null;save();render();return toast('🚪 Roʻyxatdan olindi: turnirni qayta boshlang')}
+ const mode=e.mode=='wipe'&&t.ph=='L'&&['rr','swiss','grp'].includes(t.f)?'wipe':'keep';ids.forEach(i=>dpa(t,i,mode));dpw(t);V.dp=null;save();render();toast('🚪 '+ids.length+' ta ishtirokchi chiqarildi')}
+function dpu(id){if(RO)return;const t=T(),x=t&&t.teams.find(y=>y.p==id);if(!x||!x.dp)return;const ms=t.ms.filter(m=>m.dpx==id);
+ if(ms.some(m=>m.wo&&t.ms.some(q=>q.r>m.r)))return toast('Keyingi bosqich yaratilgan: qaytarib boʻlmaydi');
+ ms.forEach(m=>{if(m.wb){Object.assign(m,m.wb);delete m.wb}else{if(m.wo){m.sa=m.sb=null;delete m.aw;delete m.wo;delete m.xs;delete m.ne;delete m.at}delete m.nw}delete m.vd;delete m.dpx});
+ delete x.dp;t.teams.filter(y=>y.dp).forEach(y=>dpm(t,y.p,y.dp.m));dpw(t);save();render();toast('↩ Ishtirokchi qaytarildi')}
+function tfo(id){if(RO)return;V.tf={t:V.tid,f:id};render();window.scrollTo(0,0)}
+function tfp(t){const e=V.tf;if(!e||e.t!=t.id)return'';const o=pl(e.f);return `<div class=card style="border-color:var(--y)"><b>🔄 Transfer: ${esc(cl(t,e.f)||o.nm)} oʻrniga</b><div class=row><input id=tn1 placeholder="@yangi_username"><input id=tn2 placeholder="Ism"></div><div class=row style="margin-top:6px"><input id=tn3 placeholder="Klub yoki davlat (ixtiyoriy)" value="${esc(cl(t,e.f))}"><button class=p onclick="tfd()">✅ Almashtirish</button><button onclick="V.tf=null;render()">Bekor</button></div></div>`}
+function tfd(){const t=T(),e=V.tf;if(!t||!e||RO)return;const tg=ctg($('#tn1').value),nm=($('#tn2').value||'').trim(),club=($('#tn3').value||'').trim();
+ if(!tg)return toast('Yangi ishtirokchi usernameini kiriting');
+ let p=fpl(tg);if(!p){p={id:uid(),tg,nm:nm||tg};S.players.push(p)}else if(p.nm==p.tg&&nm)p.nm=nm;
+ if(t.teams.some(x=>x.p==p.id))return toast('Bu ishtirokchi turnirda allaqachon bor');
+ const from=e.f;t.ms.forEach(m=>{if(m.sa!=null)return;let ch=false;if(m.a==from){m.a=p.id;ch=true}if(m.b==from){m.b=p.id;ch=true}if(ch){delete m.pp;delete m.nw}});
+ const rp=a=>{const i=a.indexOf(from);if(i>=0)a[i]=p.id};rp(t.order||[]);rp(t.carry||[]);(t.gr||[]).forEach(rp);
+ const old=t.teams.find(x=>x.p==from);if(old)old.out=p.id;t.teams.push({p:p.id,club,in:from});(t.tr=t.tr||[]).push({f:from,to:p.id,r:cur(t),at:Date.now()});
+ const lp=id=>(id==from?(old&&old.club):club)||`${pl(id).nm} – @${pl(id).tg}`;
+ V.tpost=`🔄 TRANSFER · ${t.nm}\n\n❌ ${lp(from)} turnirni tark etdi\n✅ ${lp(p.id)} uning oʻrniga keldi\n\n📣 t.me/efootball_tournamentt`;V.tpt=t.id;
+ V.tf=null;save();render();toast('🔄 Transfer bajarildi')}
+function tpp(t){if(!V.tpost||V.tpt!=t.id)return'';return `<div class=card style="border-color:var(--g)"><b>📢 Transfer posti</b><textarea id=tpt rows=8 style="margin-top:6px">${esc(V.tpost)}</textarea><div class=row style="margin-top:6px"><button class=p onclick="cpy('#tpt')">📋 Nusxalash</button><button onclick="V.tpost=null;render()">Yopish</button></div></div>`}
+function trc(t){if(!(t.tr||[]).length)return'';return `<div class=card><b>🔄 Transferlar</b>${t.tr.map(e=>`<div class=m style="padding:3px 0">${e.r}-tur: ${esc(dn(t,e.f))} ➜ ${esc(dn(t,e.to))}</div>`).join('')}<button style="margin-top:6px" onclick="tfu()">↩ Oxirgi transferni bekor qilish</button></div>`}
+function tfu(){const t=T(),e=(t.tr||[]).slice(-1)[0];if(!e||RO)return;
+ if(t.ms.some(m=>m.sa!=null&&(m.a==e.to||m.b==e.to)))return toast('Yangi ishtirokchi oʻynab boʻlgan: bekor qilib boʻlmaydi');
+ t.ms.forEach(m=>{if(m.sa==null){if(m.a==e.to)m.a=e.f;if(m.b==e.to)m.b=e.f;delete m.pp}});
+ const rp=a=>{const i=a.indexOf(e.to);if(i>=0)a[i]=e.f};rp(t.order||[]);rp(t.carry||[]);(t.gr||[]).forEach(rp);
+ t.teams=t.teams.filter(x=>x.p!=e.to);const o=t.teams.find(x=>x.p==e.f);if(o)delete o.out;t.tr.pop();V.tpost=null;save();render();toast('↩ Transfer bekor qilindi')}
+var AV={};try{AV=JSON.parse(localStorage.getItem('efav')||'{}')||{}}catch(e){AV={}}
+const avSave=()=>{try{localStorage.setItem('efav',JSON.stringify(AV))}catch(e){}};
+const DEFAV='data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#26325f"/><circle cx="100" cy="78" r="38" fill="#8fa2e0"/><path d="M28 200c4-46 38-72 72-72s68 26 72 72z" fill="#8fa2e0"/></svg>');
+const avU=id=>AV[id]||DEFAV,AVI={};
+function avI(id){const u=AV[id];if(!u)return null;let e=AVI[id];if(e&&e.u===u)return e.c?e.i:null;const i=new Image(),n={u,i,c:false};AVI[id]=n;i.onload=()=>{n.c=true;if(V.tab=='p')pf();else if(V.tab=='f'||V.tab=='t')render()};i.src=u;return null}
+function avs(f){return new Promise((ok,no)=>{const i=new Image(),u=URL.createObjectURL(f);i.onload=()=>{const s=Math.min(i.width,i.height),c=document.createElement('canvas');c.width=c.height=240;c.getContext('2d').drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,240,240);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.8))};i.onerror=no;i.src=u})}
+async function avu(id,f){if(!f||RO)return;try{const d=await avs(f);AV[id]=d;avSave();pf();toast('📷 Rasm saqlandi')}catch(e){toast('Rasmni oʻqib boʻlmadi')}}
+async function avd(id){if(RO)return;delete AV[id];avSave();pf();toast('Rasm oʻchirildi')}
+function tro(id){const o=[];S.tours.forEach(t=>{if(!t.champ)return;const A=aw(t),x=[];if(t.champ==id)x.push('🏆 Chempion');if(A){if(A.boot&&A.boot.id==id)x.push('👟 Oltin butsa');if(A.ball&&A.ball.id==id)x.push('⚽ Oltin top');if(A.glove&&A.glove.id==id)x.push('🧤 Oltin qoʻlqop')}const pd=podium(t);if(pd){if(pd.s.includes(id))x.push('🥈 2-oʻrin');if(pd.b.includes(id))x.push('🥉 3-oʻrin')}const mv=tmvp(t,'all');if(mv&&mv.id==id)x.push('⭐ Turnir MVP');if(x.length)o.push(`<div class=m>${esc(t.nm)}: ${x.join(', ')}</div>`)});return o.length?`<p><b>🏅 Sovrinlar</b></p>${o.join('')}`:''}
+const ctg=v=>String(v||'').trim().replace(/^(https?:\/\/)?(www\.)?t\.me\//i,'').replace(/^@+/,'').replace(/\s+/g,''),nk=v=>ctg(v).toLowerCase();
+const fpl=v=>{const k=nk(v);return k?S.players.find(x=>nk(x.tg)==k):null};
+function gp(v){const tg=ctg(v);if(!tg)return null;let p=fpl(tg);if(!p){p={id:uid(),tg,nm:tg};S.players.push(p)}return p.id}
+function addp(t,tg0,nm,club){const tg=ctg(tg0);if(!tg)return{ok:0,msg:'Telegram username kiriting'};let p=fpl(tg);const old=!!p;
+ if(!p){p={id:uid(),tg,nm:(nm||'').trim()||tg};S.players.push(p)}else if(p.nm==p.tg&&nm&&nm.trim())p.nm=nm.trim();
+ if(t.teams.some(x=>x.p==p.id))return{ok:0,msg:p.nm+' turnirda allaqachon bor'};
+ t.teams.push({p:p.id,club:(club||'').trim()});return{ok:1,old,nm:p.nm}}
+function reg(){const t=T();if(!t||RO)return;const r=addp(t,$('#tg').value,$('#nm').value,$('#cl').value);if(!r.ok)return toast(r.msg);
+ V.rcn=r.old?'🔁 '+r.nm+' avvaldan bor edi: oʻyinlari, yutuqlari va pasporti saqlanadi.':null;save();render();$('#tg').focus();toast(r.old?'🔁 Avvalgi ishtirokchi tanib olindi':'✅ Qoʻshildi')}
+function bulk(){const t=T();if(!t||RO)return;let n=0;const rc=[],sk=[];
+ $('#bl').value.split('\n').forEach(l=>{if(!l.trim())return;const q=pln(l),r=addp(t,q[0],q[1],q[2]);if(r.ok){n++;if(r.old)rc.push(r.nm)}else sk.push(r.msg)});
+ V.rcn=(rc.length?'?? Avvaldan bor edi: '+rc.join(', ')+'. ':'')+(sk.length?'Oʻtkazildi: '+sk.join('; ')+'.':'')||null;save();render();toast(n+' ta ishtirokchi qoʻshildi')}
+function rcp(){return V.rcn?`<div class=card style="border-color:var(--g)">${esc(V.rcn)} <button style="margin-left:6px" onclick="V.rcn=null;render()">✕</button></div>`:''}
+function mrgP(){const seen={},map={};S.players=S.players.filter(p=>{const k=nk(p.tg);if(!k)return true;const o=seen[k];if(!o){seen[k]=p;return true}map[p.id]=o.id;if(o.nm==o.tg&&p.nm&&p.nm!=p.tg)o.nm=p.nm;return false});
+ if(!Object.keys(map).length)return false;const m=x=>map[x]||x;
+ S.tours.forEach(t=>{t.ms.forEach(q=>{q.a=m(q.a);q.b=m(q.b)});t.teams.forEach(x=>{x.p=m(x.p);if(x.in)x.in=m(x.in);if(x.out)x.out=m(x.out)});
+  const sn={};t.teams=t.teams.filter(x=>{if(sn[x.p]){if(!sn[x.p].club&&x.club)sn[x.p].club=x.club;return false}sn[x.p]=x;return true});
+  ['order','carry'].forEach(k=>{if(t[k])t[k]=t[k].map(m)});if(t.gr)t.gr=t.gr.map(g=>g.map(m));(t.tr||[]).forEach(e=>{e.f=m(e.f);e.to=m(e.to)});if(t.champ)t.champ=m(t.champ)});
+ return true}
+var MRG=mrgP();if(fixNm())MRG=true;
+function isClub(s){s=String(s||'').trim();if(!s)return false;if(/[\u{1F1E6}-\u{1F1FF}]{2}/u.test(s))return true;const l=s.replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').trim().toLowerCase();return !!FL[l]||CLUBS.some(c=>c.toLowerCase()==l)}
+function pln(l){const q=l.split(/[,|;\t]/).map(x=>x.trim());let tg=q[0]||'',nm='',club='';
+ if(q.length==1){const m=tg.match(/^(\S+)\s+(.+)$/);if(m){tg=m[1];if(isClub(m[2]))club=m[2];else nm=m[2]}}
+ else if(q.length==2){if(isClub(q[1]))club=q[1];else nm=q[1]}
+ else{nm=q[1];club=q.slice(2).join(', ')}
+ if(!club&&isClub(nm)){club=nm;nm=''}return[tg,nm,club]}
+function fixNm(){let ch=false;S.players.forEach(p=>{if(p.nm&&p.nm!=p.tg&&isClub(p.nm)){S.tours.forEach(t=>{t.teams.forEach(x=>{if(x.p==p.id&&!x.club)x.club=p.nm});if(t.f=='fr')t.ms.forEach(m=>{if(m.a==p.id&&!m.ca)m.ca=p.nm;if(m.b==p.id&&!m.cb)m.cb=p.nm})});p.nm=p.tg;ch=true}});return ch}
+const rrf=(x,a,b,w,h,r)=>{x.beginPath();if(x.roundRect)x.roundRect(a,b,w,h,r);else x.rect(a,b,w,h);x.fill()};
+function fbBg(x,W,H){const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#030712');g.addColorStop(.55,'#0b1f5c');g.addColorStop(1,'#050b22');x.fillStyle=g;x.fillRect(0,0,W,H);
+ const r=x.createRadialGradient(W/2,0,40,W/2,0,H*.75);r.addColorStop(0,'rgba(90,150,255,.5)');r.addColorStop(1,'rgba(90,150,255,0)');x.fillStyle=r;x.fillRect(0,0,W,H);
+ x.save();x.fillStyle='rgba(255,255,255,.035)';for(let i=-H;i<W+H;i+=90){x.beginPath();x.moveTo(i,0);x.lineTo(i+45,0);x.lineTo(i+45-H*.5,H);x.lineTo(i-H*.5,H);x.closePath();x.fill()}x.restore();
+ x.fillStyle='rgba(20,120,60,.2)';x.fillRect(0,H*.84,W,H*.16)}
+function vsBadge(x,cx,cy,r){x.save();x.shadowColor='rgba(0,0,0,.65)';x.shadowBlur=r*.45;x.fillStyle='#fff';x.beginPath();x.arc(cx,cy,r,0,6.3);x.fill();x.shadowBlur=0;
+ const g=x.createLinearGradient(cx,cy-r,cx,cy+r);g.addColorStop(0,'#ffe27a');g.addColorStop(1,'#f59e0b');x.fillStyle=g;x.beginPath();x.arc(cx,cy,r*.88,0,6.3);x.fill();
+ x.lineWidth=Math.max(2,r*.07);x.strokeStyle='#0a1030';x.beginPath();x.arc(cx,cy,r*.88,0,6.3);x.stroke();
+ x.fillStyle='#0a1030';x.textAlign='center';x.font='italic bold '+Math.round(r*.92)+'px sans-serif';x.fillText('VS',cx,cy+r*.33);x.restore()}
+function avDraw(x,id,px,py,w,h,rad){x.save();x.beginPath();if(x.roundRect)x.roundRect(px,py,w,h,rad);else x.rect(px,py,w,h);x.clip();
+ const im=AV[id]?avI(id):null;
+ if(im){const s=Math.max(w/im.width,h/im.height),dw=im.width*s,dh=im.height*s;x.drawImage(im,px+(w-dw)/2,py+(h-dh)/2,dw,dh)}
+ else{x.fillStyle='#26325f';x.fillRect(px,py,w,h);x.fillStyle='#8fa2e0';const cx=px+w/2,cy=py+h*.4,rr=Math.min(w,h)*.22;x.beginPath();x.arc(cx,cy,rr,0,6.3);x.fill();x.beginPath();x.moveTo(px,py+h);x.quadraticCurveTo(px+w*.1,py+h*.62,cx,py+h*.6);x.quadraticCurveTo(px+w*.9,py+h*.62,px+w,py+h);x.closePath();x.fill()}
+ x.restore()}
+function dbn2(m,ty,H,LA,LB){const W=1080,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),k=H/1080;fbBg(x,W,H);x.textAlign='center';
+ const ft=(t,px,py,sz,col,mw,f)=>{let s=sz;x.font=(f||'bold')+' '+s+'px sans-serif';while(x.measureText(t).width>mw&&s>22){s-=2;x.font=(f||'bold')+' '+s+'px sans-serif'}x.fillStyle=col;x.fillText(t,px,py)};
+ ft('MATCHDAY',W/2,150*k,104,'#ffffff',940,'italic bold');
+ x.font='bold 36px sans-serif';const pw=x.measureText(ty).width+80,py0=185*k;x.fillStyle='#ffd23f';rrf(x,W/2-pw/2,py0,pw,64,32);ft(ty,W/2,py0+44,36,'#0a1030',pw);
+ const ph=Math.round(400*k),py1=Math.round(310*k);
+ [[50,m.a,'#1d4ed8','#0b1f66',LA],[580,m.b,'#dc2626','#7f1010',LB]].forEach(([px,id,c1,c2,lab])=>{const g=x.createLinearGradient(px,py1,px,py1+ph+110);g.addColorStop(0,c1);g.addColorStop(1,c2);x.fillStyle=g;rrf(x,px,py1,450,ph+110,36);avDraw(x,id,px+12,py1+12,426,ph-12,28);ft(lab,px+225,py1+ph+72,54,'#fff',410)});
+ vsBadge(x,W/2,py1+ph/2+20*k,90);
+ if(m.tm){x.fillStyle='#ffd23f';rrf(x,120,py1+ph+150,840,86,43);ft('⏰ '+m.tm,W/2,py1+ph+209,50,'#0a1030',780)}
+ x.font='28px sans-serif';x.fillStyle='#9fb4ff';x.fillText('t.me/efootball_tournamentt',W/2,H-44);return c.toDataURL()}
+function abn(nm,sg,rows,tail,H){const W=1080,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');fbBg(x,W,H);x.textAlign='center';
+ const ft=(t,px,py,sz,col,mw,f)=>{let s=sz;x.font=(f||'bold')+' '+s+'px sans-serif';while(x.measureText(t).width>mw&&s>20){s-=2;x.font=(f||'bold')+' '+s+'px sans-serif'}x.fillStyle=col;x.fillText(t,px,py)};
+ ft('🏆 '+nm.toUpperCase(),W/2,72,38,'#ffd23f',980);ft('MATCHDAY',W/2,172,92,'#fff',940,'italic bold');
+ x.font='bold 34px sans-serif';const sgt=sg.toUpperCase(),pw=Math.min(980,x.measureText(sgt).width+80);x.fillStyle='#ffd23f';rrf(x,W/2-pw/2,198,pw,60,30);ft(sgt,W/2,241,34,'#0a1030',pw-30);
+ const tl2=tail.filter(Boolean),top=290,bot=H-(tl2.length*52+90),rh=Math.min(120,(bot-top)/Math.max(1,rows.length));
+ rows.forEach((r,j)=>{const y=top+j*rh+rh/2,hh=rh-14,av=hh-12;
+  x.fillStyle='rgba(37,99,235,.6)';rrf(x,24,y-hh/2,492,hh,hh/2);x.fillStyle='rgba(220,38,38,.55)';rrf(x,564,y-hh/2,492,hh,hh/2);
+  avDraw(x,r.a,34,y-av/2,av,av,av/2);avDraw(x,r.b,1046-av,y-av/2,av,av,av/2);
+  const ax=34+av+12,bx=1046-av-12;ft(r.A,(ax+500)/2,y+hh*.14,Math.round(hh*.42),'#fff',500-ax);ft(r.B,(580+bx)/2,y+hh*.14,Math.round(hh*.42),'#fff',bx-580);
+  vsBadge(x,540,y,hh*.4)});
+ x.fillStyle='rgba(0,0,0,.45)';rrf(x,24,bot+6,1032,H-bot-66,26);
+ tl2.forEach((s,j)=>ft(s,W/2,bot+52+j*52,36,j==tl2.length-1&&/Tur favoriti/.test(s)?'#ffd23f':'#e8eeff',980));
+ x.font='28px sans-serif';x.fillStyle='#9fb4ff';x.fillText('t.me/efootball_tournamentt',W/2,H-24);return c.toDataURL()}
+function dueln(a,b,na,nb,PA,PD,PB,fa,fb,H,cf){const W=1080,Hh=1350,c=document.createElement('canvas');c.width=W;c.height=Hh;const x=c.getContext('2d');fbBg(x,W,Hh);x.textAlign='center';
+ const ft=(t,px,py,sz,col,mw,f)=>{let s=sz;x.font=(f||'bold')+' '+s+'px sans-serif';while(x.measureText(t).width>mw&&s>22){s-=2;x.font=(f||'bold')+' '+s+'px sans-serif'}x.fillStyle=col;x.fillText(t,px,py)};
+ ft('DUEL',W/2,150,104,'#ffffff',940,'italic bold');
+ x.font='bold 34px sans-serif';const tt='GʻALABA EHTIMOLI',pw=x.measureText(tt).width+80;x.fillStyle='#ffd23f';rrf(x,W/2-pw/2,185,pw,60,30);ft(tt,W/2,228,34,'#0a1030',pw);
+ const py=290,ph=380;
+ [[50,a,'#1d4ed8','#0b1f66',na,PA],[580,b,'#dc2626','#7f1010',nb,PB]].forEach(([px,id,c1,c2,lab,pc])=>{const g=x.createLinearGradient(px,py,px,py+ph+150);g.addColorStop(0,c1);g.addColorStop(1,c2);x.fillStyle=g;rrf(x,px,py,450,ph+150,36);avDraw(x,id,px+12,py+12,426,ph-12,28);ft(lab,px+225,py+ph+58,50,'#fff',410);ft(pc+'%',px+225,py+ph+128,68,'#ffd23f',410)});
+ vsBadge(x,W/2,py+ph/2,90);
+ const by=py+ph+190,bw=980,bx=50,pa=Math.max(PA,1),pd=Math.max(PD,1),pb=Math.max(PB,1),tot=pa+pd+pb;let cx=bx;
+ [[pa,'#2563eb'],[pd,'#64748b'],[pb,'#dc2626']].forEach(([v,col])=>{const w=bw*v/tot;x.fillStyle=col;rrf(x,cx,by,Math.max(8,w-4),46,23);cx+=w});
+ ft('durang '+PD+'%',W/2,by+86,30,'#cbd5ff',500);
+ ft('Forma: '+fa+'  |  '+fb,W/2,by+146,40,'#e8eeff',980);
+ ft('Oʻzaro: '+H.a+'–'+H.d+'–'+H.b,W/2,by+204,40,'#e8eeff',980);
+ ft(cf,W/2,by+258,32,'#ffd23f',980);
+ x.font='28px sans-serif';x.fillStyle='#9fb4ff';x.fillText('t.me/efootball_tournamentt',W/2,Hh-34);return c.toDataURL()}
+const BASE=65,ovrOf=r=>Math.round(Math.min(99,Math.max(BASE,BASE+(r-1000)*.1)));
+function elo(){return elo0().map(x=>({...x,raw:x.e,e:ovrOf(x.e)}))}
+const rt=(v,mid,hi)=>Math.round(BASE+(99-BASE)*Math.min(1,Math.max(0,(v-mid)/(hi-mid))));
+function pas(id){let sp=0,cp=0,ps=0,pa=0;S.tours.forEach(t=>t.ms.forEach(m=>{if(!m.xs||(m.a!=id&&m.b!=id))return;const d=(m.a==id?m.xs.a:m.xs.b)||{};if(d.poss!=null){sp+=d.poss;cp++}if(d.pass!=null&&d.pacc!=null){ps+=d.pass;pa+=d.pacc}}));return{sp,cp,ps,pa}}
+function attrs(id,o){o=o||pst(id);const p=pas(id),N=o.N;if(N<3)return[['HUJUM',BASE],['HIMOYA',BASE],['EGALIK',BASE],['UZATMA',BASE],['NATIJA',BASE],['BARQAROR',BASE]];
+ return[['HUJUM',rt(o.GF/N,1.2,3.5)],['HIMOYA',rt(2.5-o.GA/N,1,2.5)],['EGALIK',p.cp?rt(p.sp/p.cp,50,65):BASE],['UZATMA',p.ps?rt(p.pa/p.ps*100,70,90):BASE],['NATIJA',rt(o.W/N*100,40,85)],['BARQAROR',rt((o.W+o.D)/N*100,55,90)]]}
+const tier=(ov,ti)=>ti>0?{n:'CHEMPION',a:'#3a2f12',b:'#0b0b0b',tx:'#f8e7a0'}:ov>=90?{n:'OLMOS',a:'#c4f6ff',b:'#6a7dff',tx:'#0a1030'}:ov>=80?{n:'OLTIN',a:'#f8e7a0',b:'#c9962e',tx:'#1a1203'}:ov>=70?{n:'KUMUSH',a:'#f1f5f9',b:'#8b97a8',tx:'#1b2230'}:{n:'BRONZA',a:'#e9b98d',b:'#8a5a2b',tx:'#2b1a08'};
+const flagOf=c=>{c=(c||'').trim();const m=c.match(/[\u{1F1E6}-\u{1F1FF}]{2}/u);if(m)return{fl:m[0],nm:c.replace(m[0],'').trim()};return{fl:FL[c.toLowerCase()]||'',nm:c}};
+function pcard(id){const p=pl(id),o=pst(id),E=elo(),ev=u=>(E.find(y=>y.id==u)||{e:BASE}).e,ov=ev(id),tr=tier(ov,o.ti),at=attrs(id,o);
+ let club='';for(const t of S.tours){if(t.f=='fr')continue;const u=t.teams.find(y=>y.p==id);if(u&&u.club){club=u.club;break}}
+ if(!club){const f1=S.tours.find(t=>t.f=='fr');if(f1)for(const m of f1.ms.slice().reverse()){const c=m.a==id?m.ca:m.b==id?m.cb:'';if(c){club=c;break}}}
+ const fo=flagOf(club),cv=document.createElement('canvas');cv.width=1080;cv.height=1350;const x=cv.getContext('2d'),g=x.createLinearGradient(0,0,1080,1350);g.addColorStop(0,'#0a1030');g.addColorStop(1,'#2447c8');x.fillStyle=g;x.fillRect(0,0,1080,1350);
+ const rb=(a,b,w,h,r)=>{if(x.roundRect){x.beginPath();x.roundRect(a,b,w,h,r);x.fill()}else x.fillRect(a,b,w,h)};
+ const gc=x.createLinearGradient(90,90,990,1260);gc.addColorStop(0,tr.a);gc.addColorStop(1,tr.b);x.fillStyle=gc;rb(90,90,900,1170,50);
+ const ft=(t,px,py,s2,al,mw)=>{let f=s2;x.textAlign=al;x.font='bold '+f+'px sans-serif';while(x.measureText(t).width>mw&&f>18){f-=2;x.font='bold '+f+'px sans-serif'}x.fillText(t,px,py)};
+ x.fillStyle=tr.tx;ft(String(ov),150,290,150,'left',400);ft('OVR',155,335,34,'left',200);ft(tr.n+' KARTA',150,385,32,'left',420);
+ if(fo.fl){ft(fo.fl,150,548,112,'left',170);if(fo.nm)ft(fo.nm,300,505,40,'left',290)}else if(fo.nm)ft(fo.nm,150,505,42,'left',430);
+ x.save();x.beginPath();if(x.roundRect)x.roundRect(600,150,320,320,36);else x.rect(600,150,320,320);x.clip();
+ const im=AV[id]?avI(id):null;
+ if(im)x.drawImage(im,0,0,im.width,im.height,600,150,320,320);else{x.fillStyle='#26325f';x.fillRect(600,150,320,320);x.fillStyle='#8fa2e0';x.beginPath();x.arc(760,270,78,0,6.3);x.fill();x.beginPath();x.moveTo(600,470);x.quadraticCurveTo(620,360,760,350);x.quadraticCurveTo(900,360,920,470);x.closePath();x.fill()}
+ x.restore();x.strokeStyle=tr.tx;x.lineWidth=6;if(x.roundRect){x.beginPath();x.roundRect(600,150,320,320,36);x.stroke()}
+ x.fillStyle=tr.tx;ft(p.nm.toUpperCase(),540,612,88,'center',780);ft('@'+p.tg,540,662,36,'center',700);x.fillRect(160,702,760,4);
+ at.forEach(([l,v],i)=>{const cx=270+(i%3)*270,cy=i<3?795:940;ft(String(v),cx,cy,88,'center',240);ft(l,cx,cy+46,28,'center',240)});
+ ft('Oʻyin '+o.N+' · Gʻ '+o.W+' · Gol '+o.GF+(o.N?' · Gʻ% '+Math.round(o.W/o.N*100):''),540,1035,32,'center',780);
+ const fm2=o.f.slice(-5).map(q=>({G:'🟩',D:'🟨',M:'🟥'})[q]).join('')||'—';ft('Forma: '+fm2,540,1085,40,'center',760);
+ ft('SOVRINLAR',540,1132,24,'center',400);[['cup',o.ti],['s',o.m2],['b',o.m3],['boot',o.bt],['ball',o.bl],['glove',o.bg],['mvp',o.mv]].forEach(([kd,n],i)=>{const cx=135+i*135;x.globalAlpha=n?1:.3;trophy(x,kd,cx,1172,kd=='cup'?74:kd=='mvp'?66:62);x.globalAlpha=1;x.fillStyle=tr.tx;ft(String(n),cx,1238,32,'center',100)});x.globalAlpha=1;
+ x.fillStyle='#9fb4ff';ft('t.me/efootball_tournamentt',540,1310,30,'center',700);return cv.toDataURL()}
+function sqd(t,items,i,n,tot){const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');fbBg(x,W,H);
+ const ft=(tx,px,py,sz,col,mw,al,f)=>{let s=sz;x.textAlign=al||'center';x.font=(f||'bold')+' '+s+'px sans-serif';while(x.measureText(tx).width>mw&&s>16){s-=2;x.font=(f||'bold')+' '+s+'px sans-serif'}x.fillStyle=col;x.fillText(tx,px,py)};
+ ft('🏆 '+t.nm.toUpperCase(),W/2,72,38,'#ffd23f',980);ft('TARKIB',W/2,170,100,'#fff',940,'center','italic bold');ft(tot+' ishtirokchi'+(n>1?' · '+(i+1)+'/'+n:''),W/2,215,30,'#cbd5ff',900);
+ items.forEach((it,k)=>{const px=40+(k%3)*340,py=250+Math.floor(k/3)*335,cw=320,ch=315,tr=it.tr,g=x.createLinearGradient(px,py,px,py+ch);g.addColorStop(0,tr.a);g.addColorStop(1,tr.b);x.fillStyle=g;rrf(x,px,py,cw,ch,26);
+  avDraw(x,it.id,px+cw-168,py+16,150,150,22);ft(String(it.ov),px+22,py+72,62,tr.tx,110,'left');ft('OVR',px+24,py+100,22,tr.tx,80,'left');ft(tr.n,px+22,py+132,20,tr.tx,120,'left');
+  const fo=flagOf(it.club);ft(fo.nm||it.nm,px+cw/2,py+212,36,tr.tx,290);if(fo.fl)ft(fo.fl,px+cw/2,py+272,54,tr.tx,200)});
+ x.font='28px sans-serif';x.fillStyle='#9fb4ff';x.textAlign='center';x.fillText('t.me/efootball_tournamentt',W/2,H-30);return c.toDataURL()}
+function sqp(t){if(V.sq!=t.id)return'';const E=elo(),ev=id=>(E.find(y=>y.id==id)||{e:BASE}).e,L=t.teams.filter(x=>!x.out).map(x=>{const e=ev(x.p);return{id:x.p,ov:e,tr:tier(e,pst(x.p).ti),nm:pl(x.p).nm,club:x.club}}).sort((a,b)=>b.ov-a.ov);
+ if(!L.length)return'<div class=card><p class=m>Ishtirokchi yoʻq.</p></div>';const ch=[];for(let i=0;i<L.length;i+=9)ch.push(L.slice(i,i+9));
+ return `<div class=card><b>🧩 Tarkib banneri</b>${ch.map((c,i)=>`<img alt=tarkib src="${sqd(t,c,i,ch.length,L.length)}" style="margin-top:8px">`).join('')}<p class=m>Rasmni uzoq bosib saqlang.</p></div>`}
+const dn=(t,id,m)=>{const c=(t&&t.teams?cl(t,id):'')||(m?(id==m.a?m.ca:id==m.b?m.cb:''):'');return c||pl(id).nm};
+function lastClub(id){for(const t of S.tours){if(t.f=='fr')continue;const u=t.teams.find(y=>y.p==id);if(u&&u.club)return u.club}const f1=S.tours.find(t=>t.f=='fr');if(f1)for(const m of f1.ms.slice().reverse()){const c=m.a==id?m.ca:m.b==id?m.cb:'';if(c)return c}return''}
+const gdn=id=>lastClub(id)||pl(id).nm;
+const dnm=(m,s)=>{const f=fm(m.id);return dn(f?f.t:{f:'fr'},m[s],m)};
+const sxl=(x,s)=>{const id=x[s],c=s=='h'?x.ch:x.cg,f=x.mid?fm(x.mid):null;return c||(f&&f.t.f!='fr'?cl(f.t,id):'')||pl(id).nm};
+function plist(L){if(!L.length)return'<span class=m>Hech kim topilmadi.</span>';const E=elo(),ev=id=>(E.find(y=>y.id==id)||{e:BASE}).e;
+ const R=L.map(p=>{const o=pst(p.id),e=ev(p.id);return{p,o,e,tr:tier(e,o.ti)}});R.sort(V.ps=='a'?(a,b)=>a.p.nm.localeCompare(b.p.nm):(a,b)=>b.e-a.e||b.o.N-a.o.N||a.p.nm.localeCompare(b.p.nm));
+ return `<div class=row style="margin:4px 0"><button class="${V.ps!='a'?'on':''}" onclick="V.ps='o';pf()">OVR boʻyicha</button><button class="${V.ps=='a'?'on':''}" onclick="V.ps='a';pf()">Alifbo</button><span class=m>Jami: ${R.length} ishtirokchi</span></div>`+R.map(({p,o,e,tr})=>`<div class="card row" style="cursor:pointer;padding:8px 10px;margin:6px 0;align-items:center" onclick="V.pp='${p.id}';pf()"><img alt=foto src="${avU(p.id)}" style="width:46px;max-width:46px;height:46px;border-radius:10px;object-fit:cover;flex:none"><div style="flex:1;min-width:0"><b>${esc(p.nm)}</b> <span class=m>@${esc(p.tg)}</span><div class=m>Oʻyin ${o.N} · Gʻ ${o.W} · Gol ${o.GF}${o.ti?' · 🏆'+o.ti:''}</div></div><div style="text-align:right"><b style="font-size:20px">${e}</b><div class=m style="font-size:11px">${tr.n}</div></div></div>`).join('')}
+function sxq(){const x=V.sx;if(!x)return;const n=(($('#sxq').value||'').match(/\d+/g)||[]).map(Number);if(n.length<2)return toast('Kamida hisobni yozing (masalan: 2 1)');
+ SF.forEach(([k],i)=>{if(n.length>=2*i+2){x.d.h[k]=n[2*i];x.d.g[k]=n[2*i+1]}});
+ x.note='✅ Qoʻlda kiritildi. Tekshirib, 💾 Saqlash bosing.';render()}
+function rclose(r){if(RO)return;const t=T(),ms=t.ms.filter(m=>m.r==r&&m.sa==null&&!m.vd);if(!ms.length)return toast('Bu turda oʻynalmagan oʻyin yoʻq');
+ const lg=ms.filter(m=>!m.k);if(!lg.length)return toast('Nokaut oʻyinlarini yopib boʻlmaydi');
+ if(V.rcl!=r){V.rcl=r;toast('Yana bir marta bosing: '+lg.length+' ta oʻynalmagan oʻyin yopiladi');setTimeout(()=>{if(V.rcl==r)V.rcl=null},4000);return}
+ lg.forEach(m=>{m.vd=1;m.nw=`⏹ ${dnm(m,'a')} — ${dnm(m,'b')} oʻyini oʻtkazilmadi: tur yopildi.`});V.rcl=null;save();render();toast('🔒 Tur yopildi')}
+function vdo(id,on){if(RO)return;const f=fm(id);if(!f)return;const m=f.m;if(on){if(m.k||m.sa!=null)return;m.vd=1;m.nw=`⏹ ${dnm(m,'a')} — ${dnm(m,'b')} oʻyini oʻtkazilmadi.`}else{delete m.vd;delete m.nw}save();render()}
+function lpr(t){let r=0;t.ms.forEach(m=>{if(!m.k&&m.sa!=null&&m.r>r)r=m.r});return r}
+function frm(t,g,id){const o=[];t.ms.filter(m=>!m.k&&m.g===g&&m.sa!=null).sort((a,b)=>a.r-b.r).forEach(m=>{const ia=al(t,m.a),ib=al(t,m.b);if(ia!=id&&ib!=id)return;const f=ia==id?m.sa:m.sb,q=ia==id?m.sb:m.sa;o.push(f>q?'G':f<q?'M':'D')});return o.slice(-5)}
+function jbn(t,g,all,off,cnt,pi,pg,np,sub){const W=1080,rn=Math.min(cnt,all.length-off),H=Math.max(1080,340+rn*80+120),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');fbBg(x,W,H);
+ const ft=(tx,px,py,sz,col,mw,al,f)=>{let s=sz;x.textAlign=al||'center';x.font=(f||'bold')+' '+s+'px sans-serif';while(x.measureText(tx).width>mw&&s>14){s-=2;x.font=(f||'bold')+' '+s+'px sans-serif'}x.fillStyle=col;x.fillText(tx,px,py)};
+ ft('🏆 '+t.nm.toUpperCase(),W/2,70,38,'#ffd23f',980);ft('JADVAL',W/2,165,100,'#fff',940,'center','italic bold');ft(sub+(np>1?' · '+(pg+1)+'/'+np:''),W/2,212,30,'#cbd5ff',940);
+ [['O',600],['+/-',690],['OCH',785],['FORMA',933]].forEach(([l,px])=>ft(l,px,262,22,'#9fb4ff',100));
+ const n=all.length,big=t.f=='swiss'&&n>=24,zc=i=>big?(i<8?'#22c55e':i<24?'#eab308':'#ef4444'):t.f=='grp'?(i<2?'#22c55e':''):(t.f=='rr'&&i==0?'#eab308':'');
+ for(let k=0;k<rn;k++){const i=off+k,q=all[i],y=285+k*80;x.fillStyle=k%2?'rgba(255,255,255,.07)':'rgba(255,255,255,.12)';rrf(x,40,y,1000,72,16);
+  const z=zc(i);if(z){x.fillStyle=z;rrf(x,40,y,10,72,5)}
+  ft(String(i+1),88,y+44,38,'#fff',60);const p0=pi?pi[q.id]:undefined;if(p0!=null&&p0!==i){const up=p0>i;ft((up?'▲':'▼')+Math.abs(p0-i),88,y+66,18,up?'#4ade80':'#f87171',60)}
+  avDraw(x,q.id,126,y+8,56,56,12);ft(lb(t,q.id),204,y+47,32,'#fff',380,'left');
+  ft(String(q.o),600,y+47,32,'#e8eeff',60);ft((q.gd>0?'+':'')+q.gd,690,y+47,32,'#e8eeff',80);ft(String(q.pts),785,y+49,40,'#ffd23f',90);
+  frm(t,g,q.id).forEach((f,j)=>{x.fillStyle=f=='G'?'#16a34a':f=='D'?'#eab308':'#dc2626';rrf(x,842+j*38,y+21,30,30,8)})}
+ ft('t.me/efootball_tournamentt',W/2,H-26,26,'#9fb4ff',700);return c.toDataURL()}
+function jbi0(t){const r=lpr(t),out=[],grp=t.f=='grp',gs=grp?t.gr.map((_,i)=>i):[0];
+ gs.forEach(g=>{const all=tb(t,g),pv=r>1?tb(t,g,r-1):null,pi={};if(pv)pv.forEach((q,i)=>{pi[q.id]=i});const per=12,np=Math.ceil(all.length/per);
+  for(let p=0;p<np;p++)out.push(jbn(t,g,all,p*per,per,pi,p,np,(grp?'GURUH '+String.fromCharCode(65+g)+' · ':'')+(r?r+'-turdan keyin':'boshlangʼich')))});return out}
+function jbq(t){const hasL=t.ms.some(m=>!m.k)&&t.f!='ko',hasK=t.ms.some(m=>m.k),e=V.jbk&&V.jbk.t==t.id?V.jbk.k:null;let h='';
+ if(hasL||hasK){h='<div class=row style="margin-bottom:8px">'+(hasL?`<button class="${e=='t'?'on':''}" onclick="jbt('t')">🖼 Jadval banneri</button>`:'')+(hasK?`<button class="${e=='b'?'on':''}" onclick="jbt('b')">🏆 Nokaut setkasi</button>`:'')+'</div>'}
+ if(e=='t'&&hasL)h+=`<div class=card>${jbi(t).map(u=>`<img alt=jadval src="${u}" style="margin-bottom:8px">`).join('')}<p class=m>Rasmni uzoq bosib saqlang.</p></div>`;
+ if(e=='b'&&hasK)h+=`<div class=card><img alt=setka src="${bkn(t)}"><p class=m>Rasmni uzoq bosib saqlang.</p></div>`;return h}
+function jbt(k){const t=T();V.jbk=V.jbk&&V.jbk.t==t.id&&V.jbk.k==k?null:{t:t.id,k};render()}
+function jb1(t){const r=lpr(t),grp=t.f=='grp',gs=grp?t.gr.map((_,i)=>i):[0],
+ blocks=gs.map(g=>{const all=tb(t,g),pv=r>1?tb(t,g,r-1):null,pi={};if(pv)pv.forEach((q,i)=>{pi[q.id]=i});return{g,all,pi}}),
+ N=blocks.reduce((s,b)=>s+b.all.length,0),rh=N<=12?80:N<=20?66:N<=40?54:46,s=rh/80,tH=grp?60:0,W=1080,
+ H=Math.max(1080,300+blocks.reduce((a,b)=>a+tH+b.all.length*rh+(grp?14:0),0)+140),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');fbBg(x,W,H);
+ const ft=(tx,px,py,sz,col,mw,al,f)=>{let z=sz;x.textAlign=al||'center';x.font=(f||'bold')+' '+z+'px sans-serif';while(x.measureText(tx).width>mw&&z>12){z-=2;x.font=(f||'bold')+' '+z+'px sans-serif'}x.fillStyle=col;x.fillText(tx,px,py)};
+ ft('🏆 '+t.nm.toUpperCase(),W/2,70,38,'#ffd23f',980);ft('JADVAL',W/2,165,100,'#fff',940,'center','italic bold');ft(r?r+'-turdan keyin':'boshlangʼich',W/2,212,30,'#cbd5ff',940);
+ [['O',600],['+/-',690],['OCH',785],['FORMA',933]].forEach(([l,px])=>ft(l,px,262,22,'#9fb4ff',100));
+ const n0=N,big=t.f=='swiss'&&n0>=24,zc=(i)=>big?(i<8?'#22c55e':i<24?'#eab308':'#ef4444'):grp?(i<2?'#22c55e':''):(t.f=='rr'&&i==0?'#eab308':'');
+ let y=285;
+ blocks.forEach(b=>{if(grp){ft('GURUH '+String.fromCharCode(65+b.g),60,y+40,30,'#ffd23f',400,'left');y+=tH}
+  b.all.forEach((q,i)=>{const yy=y+i*rh,sz=rh-18;x.fillStyle=i%2?'rgba(255,255,255,.07)':'rgba(255,255,255,.12)';rrf(x,40,yy,1000,rh-8,14);
+   const z=zc(i);if(z){x.fillStyle=z;rrf(x,40,yy,10,rh-8,5)}
+   ft(String(i+1),88,yy+rh*.55,38*s,'#fff',60);const p0=b.pi[q.id];if(p0!=null&&p0!==i){const up=p0>i;ft((up?'▲':'▼')+Math.abs(p0-i),88,yy+rh*.84,18*s,up?'#4ade80':'#f87171',60)}
+   avDraw(x,q.id,126,yy+5,sz,sz,10);ft(lb(t,q.id),126+sz+14,yy+rh*.6,32*s,'#fff',390-sz*.3,'left');
+   ft(String(q.o),600,yy+rh*.6,32*s,'#e8eeff',60);ft((q.gd>0?'+':'')+q.gd,690,yy+rh*.6,32*s,'#e8eeff',80);ft(String(q.pts),785,yy+rh*.62,40*s,'#ffd23f',90);
+   const sq=30*s,gp=38*s;frm(t,b.g,q.id).forEach((f,j)=>{x.fillStyle=f=='G'?'#16a34a':f=='D'?'#eab308':'#dc2626';rrf(x,842+j*gp,yy+(rh-8-sq)/2,sq,sq,6)})});
+  y+=b.all.length*rh+(grp?14:0)});
+ ft('t.me/efootball_tournamentt',W/2,H-28,26,'#9fb4ff',700);return c.toDataURL()}
+function jbi(t){return[jb1(t)]}
+function tstat(t,r){const P={},get=id=>P[id]=P[id]||{id,N:0,W:0,D:0,L:0,GF:0,GA:0,CS:0,pts:0,sv:0,sp:0,cp:0,ps:0,pa:0};
+ t.ms.forEach(m=>{if(m.sa==null||m.vd||m.aw||(r!='all'&&m.r!=r))return;[[m.a,m.sa,m.sb,'a'],[m.b,m.sb,m.sa,'b']].forEach(([id,f,a,s])=>{const p=get(id);p.N++;p.GF+=f;p.GA+=a;if(!a)p.CS++;if(f>a){p.W++;p.pts+=3}else if(f<a)p.L++;else{p.D++;p.pts++}const d=(m.xs&&m.xs[s])||{};if(d.saves!=null)p.sv+=d.saves;if(d.poss!=null){p.sp+=d.poss;p.cp++}if(d.pass!=null&&d.pacc!=null){p.ps+=d.pass;p.pa+=d.pacc}})});
+ return Object.values(P).map(p=>{const dd=2*p.N-p.GA,pq=p.cp?p.sp/p.cp:50,pc=p.ps?p.pa/p.ps*100:70;return{...p,A:p.GF+.5*p.W,D:dd+2*p.CS+.2*p.sv+.5*p.W,M:p.pts+.3*(p.GF-p.GA)+(pq-50)*.05+(pc-70)*.03,K:p.sv+3*p.CS+.5*dd,V:2*p.pts+p.GF+.5*(p.GF-p.GA)+1.5*p.CS}})}
+const SCH={'4-3-3':[[3,'ATT',['LWF','CF','RWF']],[3,'MID',['CMF','CMF','CMF']],[4,'DEF',['LB','CB','CB','RB']],[1,'GK',['GK']]],
+ '4-4-2':[[2,'ATT',['CF','CF']],[4,'MID',['LMF','CMF','CMF','RMF']],[4,'DEF',['LB','CB','CB','RB']],[1,'GK',['GK']]],
+ '4-2-3-1':[[1,'ATT',['CF']],[3,'MID',['LMF','AMF','RMF']],[2,'MID',['DMF','DMF']],[4,'DEF',['LB','CB','CB','RB']],[1,'GK',['GK']]],
+ '4-2-2-2':[[2,'ATT',['CF','CF']],[2,'MID',['AMF','AMF']],[2,'MID',['DMF','DMF']],[4,'DEF',['LB','CB','CB','RB']],[1,'GK',['GK']]],
+ '4-2-1-3':[[3,'ATT',['LWF','SS','RWF']],[1,'MID',['AMF']],[2,'MID',['DMF','DMF']],[4,'DEF',['LB','CB','CB','RB']],[1,'GK',['GK']]],
+ '3-5-2':[[2,'ATT',['CF','CF']],[5,'MID',['LMF','CMF','CMF','CMF','RMF']],[3,'DEF',['CB','CB','CB']],[1,'GK',['GK']]],
+ '3-4-3':[[3,'ATT',['LWF','CF','RWF']],[4,'MID',['LMF','CMF','CMF','RMF']],[3,'DEF',['CB','CB','CB']],[1,'GK',['GK']]],
+ '5-3-2':[[2,'ATT',['CF','CF']],[3,'MID',['CMF','CMF','CMF']],[5,'DEF',['LB','CB','CB','CB','RB']],[1,'GK',['GK']]],
+ '4-1-4-1':[[1,'ATT',['CF']],[4,'MID',['LMF','CMF','CMF','RMF']],[1,'MID',['DMF']],[4,'DEF',['LB','CB','CB','RB']],[1,'GK',['GK']]]};
+const AUTO={2:[[1,'ATT'],[1,'DEF']],3:[[1,'ATT'],[1,'MID'],[1,'DEF']],4:[[2,'ATT'],[1,'MID'],[1,'DEF']],5:[[2,'ATT'],[2,'MID'],[1,'DEF']],6:[[3,'ATT'],[2,'MID'],[1,'DEF']],7:[[3,'ATT'],[3,'MID'],[1,'DEF']],8:[[3,'ATT'],[3,'MID'],[2,'DEF']],9:[[3,'ATT'],[3,'MID'],[3,'DEF']],10:[[3,'ATT'],[3,'MID'],[4,'DEF']]};
+function tlineup(t,r,sch){const P=tstat(t,r);if(P.length<2)return null;const n=Math.min(11,P.length),sc0=SCH[sch]?sch:'4-3-3',spec=n==11?SCH[sc0]:AUTO[n],key={ATT:'A',MID:'M',DEF:'D',GK:'K'},cap={ATT:0,MID:0,DEF:0,GK:0};spec.forEach(([c,ro])=>{cap[ro]+=c});
+ const roles=Object.keys(cap).filter(ro=>cap[ro]>0),mvp=P.slice().sort((a,b)=>b.V-a.V||b.pts-a.pts)[0],used=new Set(),R={ATT:[],MID:[],DEF:[],GK:[]},rat={};
+ roles.forEach(ro=>{const k=key[ro],mn=Math.min(...P.map(p=>p[k])),mx=Math.max(...P.map(p=>p[k]));rat[ro]=(mvp[k]-mn)/(mx-mn+1e-6)});
+ const mr=roles.slice().sort((a,b)=>rat[b]-rat[a])[0];R[mr].push(mvp);used.add(mvp.id);
+ ['ATT','GK','DEF','MID'].filter(ro=>cap[ro]).forEach(ro=>{const k=key[ro];P.filter(p=>!used.has(p.id)).sort((a,b)=>b[k]-a[k]||b.V-a.V).slice(0,cap[ro]-R[ro].length).forEach(p=>{R[ro].push(p);used.add(p.id)})});
+ const lst={};roles.forEach(ro=>{lst[ro]=R[ro].slice().sort((a,b)=>b[key[ro]]-a[key[ro]])});
+ const rows=spec.map(([c,ro,lbs])=>({ro,players:lst[ro].splice(0,c),labels:lbs||Array(c).fill({ATT:'CF',MID:'CMF',DEF:'CB',GK:'GK'}[ro])})).filter(w=>w.players.length);
+ return{rows,mvp,key,form:n==11?sc0:rows.filter(w=>w.ro!='GK').map(w=>w.players.length).reverse().join('-'),n}}
+function sqf(t){if(V.sq!=t.id+'f')return'';const rs=[];for(let i=1;i<=t.rc;i++)if(t.ms.some(m=>m.r==i&&m.sa!=null&&!m.vd&&!m.aw))rs.push(i);
+ const r=V.sqr&&(V.sqr=='all'||rs.includes(+V.sqr))?V.sqr:'all',sch=V.sqs&&SCH[V.sqs]?V.sqs:'4-3-3',li=tlineup(t,r=='all'?'all':+r,sch),
+ sel=`<select style="margin-left:6px;max-width:170px" onchange="V.sqr=this.value;render()"><option value=all ${r=='all'?'selected':''}>Butun turnir</option>${rs.map(i=>`<option value=${i} ${r==i?'selected':''}>${i}-tur</option>`).join('')}</select>`,
+ chips=`<div class=row style="margin:8px 0">${Object.keys(SCH).map(k=>`<button class="${k==sch?'on':''}" onclick="V.sqs='${k}';render()">${k}</button>`).join('')}</div>`;
+ if(!li)return `<div class=card><b>⚽ Taktik tarkib</b>${sel}<p class=m>Natijalar kiritilgach tarkib avtomatik tuziladi.</p></div>`;
+ return `<div class=card><b>⚽ Taktik tarkib</b>${sel}${chips}<img alt=maydon src="${sqm2(t,li,r=='all'?'all':+r)}" style="margin-top:4px">${sqt(t,li,r=='all'?'all':+r)}</div>`}
+const FRM=[['⬆️','Juda yaxshi','#22c55e',-90],['↗️','Yaxshi','#84cc16',-45],['➡️','Oʻrtacha','#facc15',0],['↘️','Yomon','#f97316',45],['⬇️','Juda yomon','#ef4444',90]];
+function formArrow(t,pid,r){const L=t.ms.filter(m=>(m.a==pid||m.b==pid)&&m.sa!=null&&m.sb!=null&&!m.vd&&!m.wo&&(r==null||r=='all'||m.r<=+r)).sort((a,b)=>a.r-b.r||(a.at||0)-(b.at||0)).slice(-5);
+ if(!L.length)return null;let pts=0;L.forEach(m=>{const f=m.a==pid?m.sa:m.sb,g=m.a==pid?m.sb:m.sa;pts+=f>g?3:f==g?1:0});
+ const q=pts/(3*L.length),k=q>=.8-1e-9?0:q>=.6-1e-9?1:q>=.4-1e-9?2:q>=.2-1e-9?3:4,F=FRM[k];return{k,em:F[0],nm:F[1],col:F[2],deg:F[3],pct:Math.round(q*100),n:L.length,pts}}
+function frmDraw(x,cx,cy,rad,f){x.save();x.fillStyle='#0a1a5c';x.beginPath();x.arc(cx,cy,rad,0,6.3);x.fill();x.strokeStyle='rgba(255,255,255,.9)';x.lineWidth=3;x.stroke();
+ x.translate(cx,cy);x.rotate(f.deg*Math.PI/180);const s=rad*.95;x.fillStyle=f.col;x.beginPath();x.moveTo(-.62*s,-.17*s);x.lineTo(.1*s,-.17*s);x.lineTo(.1*s,-.5*s);x.lineTo(.68*s,0);x.lineTo(.1*s,.5*s);x.lineTo(.1*s,.17*s);x.lineTo(-.62*s,.17*s);x.closePath();x.fill();x.restore()}
+function sqt(t,li,r){const{rows,mvp,form}=li,lab=id=>{const fo=flagOf(cl(t,id)||'');return(fo.fl?fo.fl+' ':'')+(fo.nm||pl(id).nm)},RN={ATT:'HUJUM',MID:'ORTA',DEF:'HIMOYA',GK:'DARVOZA'},
+ st=(ro,p)=>ro=='ATT'?`⚽ ${p.GF} gol`:ro=='MID'?`📊 ${p.pts} ochko`:ro=='DEF'?`🛡 ${p.GA} oʻtk.`:`🧤 ${p.sv?p.sv+' seyv · ':''}${p.GA} oʻtk.`,o=[`🏆 ${t.nm}`,`${r=='all'?'TURNIR TARKIBI':r+'-TUR TARKIBI'} · ${form}`];
+ rows.forEach(w=>{o.push('',RN[w.ro]);w.players.forEach(p=>{const f=formArrow(t,p.id,r);o.push(`${lab(p.id)}${f?' '+f.em:''} — ${st(w.ro,p)}`)})});
+ o.push('',`⭐ MVP: ${lab(mvp.id)}`,'','📣 t.me/efootball_tournamentt');
+ return `<h3>Matn post</h3><textarea id=sqt rows=10 readonly>${esc(o.join('\n'))}</textarea><button class=p style="margin-top:6px" onclick="cpy('#sqt')">📋 Nusxalash</button>`}
+function sqm2(t,li,r){const{rows,mvp,form}=li,W=1080,H=1840,PT=400,PH=1060,PL=50,PW=980,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#0b2fa8');g.addColorStop(.5,'#2f6bff');g.addColorStop(1,'#0b2fa8');x.fillStyle=g;x.fillRect(0,0,W,H);
+ const ft=(tx,px,py,sz,col,mw,al,f,sh)=>{let z=sz;x.textAlign=al||'center';x.font=(f||'bold')+' '+z+'px sans-serif';while(x.measureText(tx).width>mw&&z>13){z-=2;x.font=(f||'bold')+' '+z+'px sans-serif'}if(sh){x.fillStyle='rgba(0,0,0,.5)';x.fillText(tx,px+2,py+3)}x.fillStyle=col;x.fillText(tx,px,py)};
+ const lab=id=>{const fo=flagOf(cl(t,id)||'');return(fo.fl?fo.fl+' ':'')+(fo.nm||pl(id).nm)},RC={ATT:'#ff5a5f',MID:'#ffd23f',DEF:'#38bdf8',GK:'#c4b5fd'},RN={ATT:'HUJUM',MID:'ORTA',DEF:'HIMOYA',GK:'DARVOZA'};
+ const E=elo(),ev=id=>(E.find(y=>y.id==id)||{e:BASE}).e,all=[].concat(...rows.map(w=>w.players)),sum=all.reduce((s,p)=>s+ev(p.id),0),avg=Math.round(sum/all.length);
+ ft('🏆 '+t.nm.toUpperCase(),W/2,66,40,'#ffe066',980,'center','bold',1);ft(r=='all'?'TURNIR TARKIBI':r+'-TUR TARKIBI',W/2,168,88,'#ffffff',940,'center','italic bold',1);
+ x.save();x.beginPath();if(x.roundRect)x.roundRect(PL,PT,PW,PH,30);else x.rect(PL,PT,PW,PH);x.clip();for(let i=0;i<10;i++){x.fillStyle=i%2?'#3ccf6a':'#2fb85c';x.fillRect(PL,PT+i*PH/10,PW,PH/10+1)}x.restore();
+ x.strokeStyle='rgba(255,255,255,.9)';x.lineWidth=5;if(x.roundRect){x.beginPath();x.roundRect(PL,PT,PW,PH,30);x.stroke()}
+ const nr=rows.length,cs=nr>=5?100:116,ph=nr>=5?36:40,chh=nr>=5?24:26,step=nr>1?(PH-280)/(nr-1):0;
+ rows.forEach((w,ri)=>{const ro=w.ro,arr=w.players,cnt=arr.length,y=nr>1?PT+130+ri*step:PT+PH/2,idx=[...Array(cnt).keys()].sort((a,b)=>Math.abs(a-(cnt-1)/2)-Math.abs(b-(cnt-1)/2)||a-b),sp=PW/(cnt+1),pw=Math.min(210,sp-8);
+  ft(RN[ro],PL+14,y-cs/2+10,17,'rgba(255,255,255,.75)',140,'left');
+  arr.forEach((p,j)=>{const px=PL+(idx[j]+1)*sp,ism=p.id==mvp.id,x0=px-cs/2,y0=y-cs/2;
+   if(ism){x.fillStyle='rgba(255,224,102,.6)';rrf(x,x0-14,y0-14,cs+28,cs+28,26)}
+   avDraw(x,p.id,x0,y0,cs,cs,18);x.strokeStyle=ism?'#ffd23f':RC[ro];x.lineWidth=ism?8:6;if(x.roundRect){x.beginPath();x.roundRect(x0,y0,cs,cs,18);x.stroke()}
+   x.fillStyle='#ffffff';rrf(x,px-pw/2,y+cs/2+6,pw,ph,12);ft(lab(p.id),px,y+cs/2+6+ph*.72,24,'#0a1a5c',pw-12);
+   x.fillStyle=ism?'#ffd23f':RC[ro];rrf(x,px-pw/2,y+cs/2+10+ph,pw,chh,10);ft(ro=='ATT'?'⚽ '+p.GF+' gol':ro=='MID'?'📊 '+p.pts+' ochko':ro=='DEF'?'🛡 '+p.GA+' oʻtk.':'🧤 '+p.GA+' oʻtk.',px,y+cs/2+10+ph+chh*.76,19,'#0a1a5c',pw-10)})});
+ ft('t.me/efootball_tournamentt',W/2,H-24,26,'#e6efff',700);return c.toDataURL()}
+function tmvp(t,r){const P=tstat(t,r);return P.length?P.slice().sort((a,b)=>b.V-a.V||b.pts-a.pts)[0]:null}
+function mvpn(t,m,r){const W=1080,H=1500,cx=W/2,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const bg=x.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0d0224');bg.addColorStop(.5,'#35087a');bg.addColorStop(1,'#0d0224');x.fillStyle=bg;x.fillRect(0,0,W,H);
+ const ft=(tx,px,py,sz,col,mw,al,f)=>{let z=sz;x.textAlign=al||'center';x.font=(f||'bold')+' '+z+'px sans-serif';while(x.measureText(tx).width>mw&&z>13){z-=2;x.font=(f||'bold')+' '+z+'px sans-serif'}x.fillStyle=col;x.fillText(tx,px,py)};
+ const fo=flagOf(cl(t,m.id)||''),nm=(fo.fl?fo.fl+' ':'')+(fo.nm||pl(m.id).nm);
+ ft('⭐ '+(r=='all'?'TURNIR':r+'-TUR')+' MVP-si',cx,170,84,'#ffe08a',900,'center','italic bold');ft(t.nm.toUpperCase(),cx,224,34,'#ffffff',900);
+ avDraw(x,m.id,cx-250,270,500,500,36);ft(nm,cx,892,66,'#ffffff',840);
+ ft('t.me/efootball_tournamentt',cx,H-70,28,'#d6c9ff',700);return c.toDataURL()}
+function sqv(t){if(V.sq!=t.id+'m')return'';const rs=[];for(let i=1;i<=t.rc;i++)if(t.ms.some(m=>m.r==i&&m.sa!=null&&!m.vd&&!m.aw))rs.push(i);
+ const r=V.sqr&&(V.sqr=='all'||rs.includes(+V.sqr))?V.sqr:'all',sc=r=='all'?'all':+r,m=tmvp(t,sc);
+ if(!m)return `<div class=card><b>⭐ MVP kartasi</b><p class=m>Natijalar kiritilgach MVP aniqlanadi.</p></div>`;
+ return `<div class=card><b>⭐ MVP kartasi</b><img alt=mvp src="${mvpn(t,m,sc)}" style="margin-top:8px"></div>`}
+const ZN=[['UEFA','Yevropa',16,0],['CAF','Afrika',9,1],['AFC','Osiyo',8,1],['CONMEBOL','Janubiy Amerika',6,1],['CONCACAF','Shimoliy va Markaziy Amerika',6,2],['OFC','Okeaniya',1,1]];
+const zn0=v=>String(v||'').replace(/[\u{1F1E6}-\u{1F1FF}]/gu,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[\u02bb\u02bc\u2018\u2019'`]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();
+const ZCm={};{const Z={UEFA:'albania|andorra|armenia|austria|azerbaijan|belarus|belgium|bosnia|bulgaria|croatia|cyprus|czechia|denmark|england|estonia|finland|france|georgia|germany|greece|hungary|iceland|ireland|italy|kazakhstan|latvia|lithuania|luxembourg|malta|moldova|netherlands|norway|poland|portugal|romania|russia|scotland|serbia|slovakia|slovenia|spain|sweden|switzerland|turkey|turkiye|ukraine|wales',
+ AFC:'afghanistan|australia|bahrain|bangladesh|china|india|indonesia|iran|iraq|japan|jordan|kuwait|kyrgyzstan|lebanon|malaysia|oman|pakistan|palestine|philippines|qatar|saudi arabia|singapore|south korea|syria|tajikistan|thailand|uae|uzbekistan|vietnam|yemen',
+ CAF:'algeria|angola|cameroon|congo|dr congo|egypt|ethiopia|ghana|ivory coast|kenya|libya|mali|morocco|nigeria|senegal|south africa|sudan|tunisia|uganda|zambia|zimbabwe',
+ CONMEBOL:'argentina|bolivia|brazil|chile|colombia|ecuador|paraguay|peru|uruguay|venezuela',
+ CONCACAF:'canada|costa rica|cuba|el salvador|haiti|honduras|jamaica|mexico|panama|usa',
+ OFC:'fiji|new zealand|papua new guinea'};
+ Object.keys(Z).forEach(k=>Z[k].split('|').forEach(n=>{ZCm[zn0(n)]=k}))}
+const ZAL={braziliya:'brazil',fransiya:'france',germaniya:'germany',angliya:'england',ispaniya:'spain',italiya:'italy',portugaliya:'portugal',niderlandiya:'netherlands',turkiya:'turkey',rossiya:'russia',yaponiya:'japan',koreya:'south korea',ozbekiston:'uzbekistan','oʻzbekiston':'uzbekistan'};
+const zoneOf=c=>{const k=zn0(c);return ZCm[ZAL[k]||k]||null};
+function rankAll(t){const kos=t.ms.filter(m=>m.k),kd={},kg={};
+ if(kos.length){const rs=[...new Set(kos.map(m=>m.r))].sort((a,b)=>a-b);kos.forEach(m=>{const di=rs.indexOf(m.r)+1;[[m.a,m.sa,m.sb],[m.b,m.sb,m.sa]].forEach(([id,f,a])=>{const x=al(t,id);kd[x]=Math.max(kd[x]||0,di);if(f!=null)kg[x]=(kg[x]||0)+f-a})});if(t.champ){const c=al(t,t.champ);kd[c]=(kd[c]||0)+1}}
+ const lg=[];if(t.f=='grp'&&t.gr){const ad=[];t.gr.forEach((g,gi)=>tb(t,gi).forEach((x,i)=>ad.push({...x,pos:i})));ad.sort((a,b)=>a.pos-b.pos||b.pts-a.pts||b.gd-a.gd||b.gf-a.gf);ad.forEach(x=>lg.push(x.id))}else if(t.f!='ko')tb(t,0).forEach(x=>lg.push(x.id));
+ const ids=[...new Set([...Object.keys(kd),...lg])];return ids.sort((a,b)=>(kd[b]||0)-(kd[a]||0)||(kg[b]||0)-(kg[a]||0)||lg.indexOf(a)-lg.indexOf(b))}
+const qfin=t=>!!t.champ||(t.f=='rr'&&t.ms.filter(m=>!m.k).every(m=>m.sa!=null||m.vd));
+function qtr(i){if(RO)return;const t=T(),e=(t.qa||[])[i],f=e&&S.tours.find(x=>x.id==e.to);if(!f)return toast('Maqsadli turnir topilmadi');if(f.on)return toast('Maqsadli turnir boshlangan');
+ const rk=rankAll(t);if(!rk.length)return toast('Hali natija yoʻq');
+ const ids=rk.slice(e.a-1,e.a-1+e.n);let add=0;ids.forEach(id=>{if(!f.teams.some(x=>x.p==id)){f.teams.push({p:id,club:cl(t,id)||'',z:t.id});add++}});
+ e.done=(e.done||[]).concat(ids.filter(id=>!(e.done||[]).includes(id)));save();render();toast('➡ '+add+' ta ishtirokchi oʻtkazildi')}
+function qadd(){if(RO)return;const t=T(),to=$('#qto').value,a=Math.max(1,+$('#qa').value||1),n=Math.max(1,+$('#qn').value||1);if(!to)return;(t.qa=t.qa||[]).push({to,a,n});save();render()}
+function qdel(i){if(RO)return;const t=T();(t.qa||[]).splice(i,1);save();render()}
+function qcp(t){if(t.f=='fr')return'';const links=t.qa||[],others=S.tours.filter(x=>x.id!=t.id&&x.f!='fr');
+ return `<div class=card><b>🔗 Zanjir</b>${links.map((e,i)=>{const f=S.tours.find(x=>x.id==e.to);return `<div class=row style="margin:6px 0"><span class=m style="flex:1">${e.a}–${e.a+e.n-1}-oʻrin ➜ <b>${esc(f?f.nm:'(oʻchirilgan)')}</b></span><button onclick="qtr(${i})">➡ Oʻtkazish</button><button onclick="qdel(${i})">✕</button></div>`}).join('')}
+ <div class="row adm" style="margin-top:6px"><select id=qto>${others.map(x=>`<option value=${x.id}>${esc(x.nm)}</option>`).join('')}</select><input id=qa type=number min=1 value=1 style="max-width:70px"><input id=qn type=number min=1 value=4 style="max-width:70px"><button onclick="qadd()">+ Bogʻlash</button></div></div>`}
+function wcc(){return `<div class="card adm">${rcp()}<h3>🌍 Jahon chempionati zanjiri</h3><div class=row><select id=wcf><option value=ml>Qitʼa turniri: mini-liga</option><option value=mg>Qitʼa turniri: guruh + final</option><option value=m8>Qitʼa turniri: kubok</option></select><input id=wcn placeholder="Nom (masalan: Jahon chempionati 2027)"><button class=p onclick="wcm()">Yaratish</button></div></div>`}
+function wcm(){if(RO)return;const base=($('#wcn').value||'').trim()||'Jahon chempionati',fp=$('#wcf').value;
+ const mkn=(pr,nm,o)=>{const c=P[pr],t={id:uid(),nm,pr,f:c.f,k:c.k,R:c.R,gs:c.gs,dbl:c.dbl,start:td(),lim:1,rl:{},teams:[],ms:[],rc:0,ph:'',order:[],carry:[],champ:null,on:0,at:Date.now(),...o};S.tours.unshift(t);return t};
+ const fin=mkn('jch',base,{k:48,th:8}),po=mkn('ml',base+' · Qitʼalararo pley-off',{k:6}),zs=ZN.map(z=>mkn(fp,base+' · '+z[1]+' saralashi ('+z[0]+')',{zc:z[0]}));
+ po.qa=[{to:fin.id,a:1,n:2}];zs.forEach((t,i)=>{const z=ZN[i];t.qa=[{to:fin.id,a:1,n:z[2]}];if(z[3])t.qa.push({to:po.id,a:z[2]+1,n:z[3]})});
+ V.tid=null;save();render();toast('🌍 Zanjir yaratildi')}
+function bkn(t){const ks=t.ms.filter(m=>m.k);if(!ks.length)return'';
+ const rs=[...new Set(ks.map(m=>m.r))].sort((a,b)=>a-b),stg=rs.map(r=>({r,ms:ks.filter(m=>m.r==r),name:ks.find(m=>m.r==r).st})),nodes=[],cn=stg.map(s=>String(s.name||'').toUpperCase());
+ stg.forEach((s,si)=>s.ms.forEach(m=>nodes.push({m,si,fd:[],ph:0})));
+ const fin=nodes[nodes.length-1],W=1080,H=Math.max(900,320+nodes.length*95),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');fbBg(x,W,H);
+ const ft=(tx,px,py,sz,col,mw)=>{let z=sz;x.textAlign='center';x.font='bold '+z+'px sans-serif';while(x.measureText(tx).width>mw&&z>12){z-=2;x.font='bold '+z+'px sans-serif'}x.fillStyle=col;x.fillText(tx,px,py)};
+ ft('🏆 '+t.nm.toUpperCase(),W/2,70,38,'#ffd23f',980);ft('NOKAUT SETKASI',W/2,160,84,'#fff',940);
+ nodes.forEach((n,i)=>{const y=260+i*90,m=n.m;ft(`${lb(t,m.a)} ${m.sa??'–'}:${m.sb??'–'} ${lb(t,m.b)}`,W/2,y,34,'#fff',940)});
+ ft('t.me/efootball_tournamentt',W/2,H-30,26,'#9fb4ff',700);return c.toDataURL()}
+function trophy(x,kd,cx,cy,h){x.save();x.fillStyle='#ffd23f';x.beginPath();x.arc(cx,cy,h/3,0,6.3);x.fill();x.restore()}
+function podium(t){if(!t.champ)return null;const rk=rankAll(t);return{g:[t.champ],s:rk[1]?[rk[1]]:[],b:rk[2]?[rk[2]]:[]}}
+function certList(t){const L=[];if(t.champ)L.push({kd:'cup',title:'CHEMPION',id:t.champ,sub:'Turnir gʻolibi'});return L}
+function certn(t,it){const W=1080,H=1500,cx=W/2,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ x.fillStyle='#0b2f86';x.fillRect(0,0,W,H);x.fillStyle='#ffe066';x.textAlign='center';x.font='bold 84px sans-serif';x.fillText('SERTIFIKAT',cx,240);
+ x.fillStyle='#fff';x.font='bold 64px sans-serif';x.fillText(pl(it.id).nm,cx,650);
+ x.fillStyle='#9fb4ff';x.font='32px sans-serif';x.fillText(t.nm,cx,740);return c.toDataURL()}
+function certp(t){if(V.cert!=t.id)return'';const L=certList(t);if(!L.length)return'<div class=card><p class=m>Sertifikat uchun chempion aniqlanishi kerak.</p></div>';
+ return `<div class=card><b>🎖 Sertifikatlar</b>${L.map(it=>`<img alt=sertifikat src="${certn(t,it)}" style="margin-top:8px">`).join('')}</div>`}
+function rtd(){if(RO)return;const t=T();if(!(t.f=='rr'&&t.dbl&&t.on&&t.ph=='L'))return;const half=t.rc/2;t.ms=t.ms.filter(m=>m.r<=half);t.rc=half;t.dbl=0;save();render();toast('✂ Javob oʻyinlari olib tashlandi')}
+function vZ(){return `<div class=card><h3>Zaxira nusxa</h3><p class=m>Maʼlumotlar shu brauzerda saqlanadi.</p>
+ <textarea id=bk rows=7>${esc(JSON.stringify(S))}</textarea><div class=row style="margin-top:6px"><button onclick="cpy('#bk')">📋 Nusxalash</button><button class=p onclick="rs()">♻ Tiklash</button></div></div>`}
+function rs(){try{const x=JSON.parse($('#bk').value);if(!x.tours||!x.players)throw 0;S=x;save();V.tid=null;toast('Tiklandi');render()}catch(e){toast('Matn notoʻgʻri')}}
+
+function renderTgBadge(){
+  const el = $('#tg-user');
+  if (!el) return;
+  if (TG_USER) {
+    const uname = TG_USER.username ? ' (@' + TG_USER.username + ')' : '';
+    el.textContent = 'Telegram: ' + (TG_USER.first_name || '') + uname;
+  } else {
+    el.textContent = 'Brauzer rejimi (Telegram Web App bilan bot ichida ham ochiladi)';
+  }
+}
+
+function render(){
+  renderTgBadge();
+  const tabs=[['t','🏆 Turnirlar'],['p','👤 Ishtirokchilar'],['r','📈 Reyting'],['f','🤝 Doʻstona'],['c','⚖️ Solishtirish'],['z','💾 Zaxira']];
+  $('#nav').innerHTML=tabs.filter(([k])=>!(RO&&'zf'.includes(k))).map(([k,n])=>`<button class="${V.tab==k?'on':''}" onclick="V.tab='${k}';V.tid=null;render()">${n}</button>`).join('');
+  $('#app').innerHTML=({t:vT,p:vP,c:vC,z:vZ,r:vR,f:vF})[V.tab]();
+  if(V.tab=='p')pf();if(V.tab=='r')rb();if(V.tab=='f')fdr();if(V.tab=='t'&&V.tid&&V.sub=='e')he();if(V.tab=='c')cp();if(V.tab=='t'&&V.tid&&(V.sub=='h')&&T().on)hs()
+}
+render();
+</script></body></html>
